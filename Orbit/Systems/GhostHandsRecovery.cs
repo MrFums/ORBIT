@@ -34,7 +34,7 @@ internal static class GhostHandsRecovery
                 // request alone is insufficient: its asynchronous animation can still fail.
                 var held = player.HandsController?.Item;
                 var slot = player.Inventory?.Equipment?.GetSlot(selector.LastEquipmentSlot);
-                if (held != null && ReferenceEquals(held, slot?.ContainedItem))
+                if (held != null && Orbit.Helpers.Same.Ref(held, slot?.ContainedItem))
                 {
                     agent.GhostHandsResync = agent.GhostHandsDrawPending = false;
                     Log.Debug($"GHOST HANDS: {agent} weapon redraw confirmed");

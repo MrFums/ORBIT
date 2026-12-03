@@ -15,7 +15,7 @@ public partial class WaypointSystem
     // squad's completed search (or its bunker choice) just because the numeric IDs match.
     private sealed class SearchOwnerComparer : IEqualityComparer<Entity>
     {
-        public bool Equals(Entity first, Entity second) => ReferenceEquals(first, second);
+        public bool Equals(Entity first, Entity second) => Orbit.Helpers.Same.Ref(first, second);
         public int GetHashCode(Entity owner) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(owner);
     }
     private readonly Dictionary<Entity, ExfilSearch> _exfilSearches = new(new SearchOwnerComparer());
@@ -39,7 +39,7 @@ public partial class WaypointSystem
         internal Waypoint Result => _search.Result;
         internal float CompleteRouteLength = float.PositiveInfinity;
         internal bool Valid => Time.time - RequestedAt < 5f && !Agent.Bot.IsDead
-            && Squad.Members.Contains(Agent) && (Solo != null || ReferenceEquals(Squad.Leader, Agent))
+            && Squad.Members.Contains(Agent) && (Solo != null || Orbit.Helpers.Same.Ref(Squad.Leader, Agent))
             && (Agent.Position - Origin).sqrMagnitude < 100f;
 
         internal ExfilSearch(WaypointSystem owner, Squad squad, Agent solo)
@@ -146,7 +146,7 @@ public partial class WaypointSystem
 
     internal float CompleteExfilRouteLength(Squad squad, Waypoint point)
         => point != null && _exfilSearches.TryGetValue(squad, out var search)
-            && search.Done && search.Valid && search.ResultValid && ReferenceEquals(search.Result, point)
+            && search.Done && search.Valid && search.ResultValid && Orbit.Helpers.Same.Ref(search.Result, point)
             ? search.CompleteRouteLength + Vector3.Distance(squad.Leader.Position, search.Origin)
             : float.PositiveInfinity;
 

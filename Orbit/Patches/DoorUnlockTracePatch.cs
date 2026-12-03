@@ -1,6 +1,6 @@
 using System.Reflection;
 using EFT.Interactive;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Orbit.Patches;

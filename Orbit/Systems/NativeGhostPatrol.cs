@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -9,7 +10,7 @@ namespace Orbit.Systems;
 /// <summary>Reserve-point metadata is not itself a physical interaction.</summary>
 internal static class NativeGhostPatrol
 {
-    private static readonly FieldInfo ResultField = AccessTools.Field(typeof(AReserveWayAction), "_cuResult");
+    private static readonly MemberInfo ResultField = GameField.Find(typeof(AReserveWayAction), "CurrentResult"); // 4.1: _cuResult
     private static readonly Func<AReserveWayAction, bool> DropPending = PendingReader(typeof(DropItemReservWay));
     private static readonly Func<AReserveWayAction, bool> HealPending = PendingReader(typeof(DropItemAndHealReservWay));
     private static readonly Func<AReserveWayAction, bool> MedsPending = PendingReader(typeof(UseSurgeKitReservWay));
@@ -18,11 +19,11 @@ internal static class NativeGhostPatrol
     {
         try
         {
-            var field = AccessTools.Field(type, "_shallStartInteract");
-            if (field?.FieldType != typeof(bool)) return null;
+            var field = GameField.Find(type, "_shallStartInteract");
+            if (GameField.TypeOf(field) != typeof(bool)) return null;
             var action = Expression.Parameter(typeof(AReserveWayAction), "action");
             return Expression.Lambda<Func<AReserveWayAction, bool>>(
-                Expression.Field(Expression.Convert(action, field.DeclaringType), field), action).Compile();
+                GameField.Access(Expression.Convert(action, field.DeclaringType), field), action).Compile();
         }
         catch { return null; } // Changed engine contracts keep that script on the awake path.
     }
@@ -61,7 +62,7 @@ internal static class NativeGhostPatrol
         => bot?.PatrollingData?.Status == PatrolStatus.stay && !PassiveUpdate(Action(bot));
 
     internal static string BodyReason(BotOwner bot)
-        => bot?.Brain?.LastDecision == BotLogicDecision.alternativePatrol && ActiveInteraction(bot)
+        => Il2Cpp.Decision(bot) == BotLogicDecision.alternativePatrol && ActiveInteraction(bot)
             ? "patrol-interaction" : null;
 
     internal static bool DeferUpdate(BotOwner bot)
@@ -82,17 +83,22 @@ internal static class NativeGhostPatrol
         return NativeGhostSystem.DeferBodyOperation(bot, "patrol arrival " + Snapshot(bot));
     }
 
-    internal static ReserveWayResult ManualUpdate(AReserveWayAction action, BotOwner bot)
+    internal static EReserveWayResult ManualUpdate(AReserveWayAction action, BotOwner bot)
+        => Guard(action, bot) ?? action.ManualUpdate(bot);
+
+    // SPT 5.0: the guard alone, for the prefix on AReserveWayAction.ManualUpdate (4.1 swapped the call in
+    // PatrollingAlternative.UpdateNodeByBrain with a transpiler). null: run the native update.
+    internal static EReserveWayResult? Guard(AReserveWayAction action, BotOwner bot)
     {
         if (NativeGhostSystem.RetainsNativeState(bot))
         {
-            if (!NativeGhostSystem.OwnsInactiveMovement(bot)) return ReserveWayResult.stay;
+            if (!NativeGhostSystem.OwnsInactiveMovement(bot)) return EReserveWayResult.Stay;
             // The native chooser may replace the point inside this same action tick. Check
             // the actual callee before it consumes drop/heal state, including unknown scripts.
             if (!PassiveUpdate(action) && NativeGhostSystem.DeferBodyOperation(bot, "patrol update " + Snapshot(bot)))
-                return ReserveWayResult.stay;
+                return EReserveWayResult.Stay;
         }
-        return action.ManualUpdate(bot);
+        return null;
     }
 
     // Only called inside existing bounded diagnostics or a single wake request, never per frame.
@@ -101,7 +107,7 @@ internal static class NativeGhostPatrol
         var action = Action(bot);
         var pending = action == null ? null : Pending(action);
         return $"patrolAction={action?.GetType().Name ?? "none"} patrolStatus={bot?.PatrollingData?.Status}"
-            + $" patrolResult={(action == null ? "none" : ResultField?.GetValue(action)?.ToString() ?? "unknown")}"
+            + $" patrolResult={(action == null ? "none" : (ResultField == null ? null : GameField.Get(ResultField, action))?.ToString() ?? "unknown")}"
             + $" patrolPending={(pending == null ? "unknown" : pending(action).ToString())}";
     }
 }

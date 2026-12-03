@@ -168,7 +168,7 @@ public static class BackpackSwapper
         {
             ct.ThrowIfCancellationRequested();
             var place = ItemManipulator.QuickFindAppropriatePlace(
-                item, ic, newGrids,
+                item, ic, Il2Cpp.Compounds(newGrids),
                 ItemManipulator.EMoveItemOrder.Apply, true);
             if (!place.Succeeded)
             {

@@ -22,12 +22,12 @@ internal sealed class HermeticSwitchRecovery
         {
             // Rescue legs can lead the same operator away from the hut and back.
             // Preserve the failed local attempt, but never operate the switch from here.
-            if (!recordedRescue || !ReferenceEquals(actor, _actor) || activeTime < _since) Reset();
+            if (!recordedRescue || !Orbit.Helpers.Same.Ref(actor, _actor) || activeTime < _since) Reset();
             return false;
         }
 
         var gap = Vector3.Distance(feet, target);
-        if (!ReferenceEquals(actor, _actor) || _since < 0f || activeTime < _since || (!recordedRescue && gap < _bestGap - .5f))
+        if (!Orbit.Helpers.Same.Ref(actor, _actor) || _since < 0f || activeTime < _since || (!recordedRescue && gap < _bestGap - .5f))
         { _actor = actor; _since = activeTime; _bestGap = gap; }
         return activeTime - _since >= 20f;
     }

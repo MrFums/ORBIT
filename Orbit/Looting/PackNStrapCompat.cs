@@ -27,7 +27,7 @@ internal static class PackNStrapCompat
         if (ServerConfig.Loot.LootPlayerBeltContents) return true;
         // The raid keeps this lookup after death, including players on a Fika host.
         var id = owner?.KilledProfileID;
-        return !string.IsNullOrEmpty(id) && Singleton<GameWorld>.Instance?.GetEverExistedPlayerByID(id)?.IsAI == true;
+        return !string.IsNullOrEmpty(id) && Singleton<GameWorld>.Instance?.GetEverExistedPlayerByProfileId(id)?.IsAI == true;
     }
 
     internal static Item ProtectedBelt(Item root)
@@ -50,7 +50,7 @@ internal static class PackNStrapCompat
         if (item?.Owner is not CorpseItemController owner || owner.RootItem is not InventoryEquipment equipment)
             return false;
         var belt = equipment.GetSlot(EquipmentSlot.ArmBand)?.ContainedItem;
-        if (belt == null || !(ReferenceEquals(item, belt) || item.IsChildOf(belt))) return false;
-        return CorpseBelt(equipment) != null && (ReferenceEquals(item, belt) || !CanSearchBelt(owner));
+        if (belt == null || !(Orbit.Helpers.Same.Ref(item, belt) || item.IsChildOf(belt))) return false;
+        return CorpseBelt(equipment) != null && (Orbit.Helpers.Same.Ref(item, belt) || !CanSearchBelt(owner));
     }
 }

@@ -1,16 +1,18 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
 using EFT.Interactive;
 using EFT.Quests;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Orbit.Entities;
 using ServerConfig = Orbit.Helpers.ServerConfig;
 using Orbit.Navigation;
 using Orbit.Quests;
 using Orbit.Sain;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
 using UnityEngine;
 
 namespace Orbit.Systems;
@@ -85,7 +87,7 @@ public partial class WaypointSystem
     {
         try
         {
-            var rows = JsonConvert.DeserializeObject<List<QuestDestination>>(RequestHandler.GetJson("/orbit/quest-destinations"));
+            var rows = OrbitJson.Deserialize<List<QuestDestination>>(RequestHandler.GetJson("/orbit/quest-destinations"));
             foreach (var row in rows)
             {
                 if (row.Maps.Length != 0 && !Array.Exists(row.Maps, m =>
@@ -110,7 +112,7 @@ public partial class WaypointSystem
     {
         var config = ServerConfig.MainObjectives;
         float multiplier = config.BoostActivePlayerQuests ? config.ActivePlayerQuestMultiplier : 1f;
-        Dictionary<string, List<QuestDataClass>> active = null;
+        Dictionary<string, List<QuestStatusData>> active = null;
         var world = Singleton<GameWorld>.Instance;
         if (multiplier > 1f && world != null)
         {

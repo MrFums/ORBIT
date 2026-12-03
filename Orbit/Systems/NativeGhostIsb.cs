@@ -88,12 +88,12 @@ internal static class NativeGhostIsb
         if (!Ready || !component.enabled) return false;
         if (component is BotOwner bot) return NativeGhostSystem.RetainsNativeState(bot);
         return _agentType.IsInstanceOfType(component) && _owner(component) is { } owner
-            && ReferenceEquals(owner.GetComponent(_agentType), component) && NativeGhostSystem.RetainsNativeState(owner);
+            && Orbit.Helpers.Same.Ref(owner.GetComponent(_agentType), component) && NativeGhostSystem.RetainsNativeState(owner);
     }
 
     private static bool BeforeDisable(object __instance)
         => !Ready || __instance is not Behaviour { enabled: true } || _owner(__instance) is not { } bot
-            || !ReferenceEquals(bot.GetComponent(_agentType), __instance) || !NativeGhostSystem.RetainsNativeState(bot);
+            || !Orbit.Helpers.Same.Ref(bot.GetComponent(_agentType), __instance) || !NativeGhostSystem.RetainsNativeState(bot);
 
     internal static object Agent(BotOwner bot)
     {
@@ -102,7 +102,7 @@ internal static class NativeGhostIsb
     }
 
     internal static bool Valid(BotOwner bot, object agent)
-        => Ready && agent is Behaviour { enabled: true } && ReferenceEquals(Agent(bot), agent) && ReferenceEquals(_owner(agent), bot);
+        => Ready && agent is Behaviour { enabled: true } && Orbit.Helpers.Same.Ref(Agent(bot), agent) && Orbit.Helpers.Same.Ref(_owner(agent), bot);
 
     internal static string BodyReason(BotOwner bot)
     {
@@ -113,7 +113,7 @@ internal static class NativeGhostIsb
     internal static bool CanRetainEnemy(BotOwner bot)
     {
         if (!NativeGhostPartisan.IsDistantMemory(bot)) return false;
-        var action = bot.Brain?.LastDecision;
+        var action = Il2Cpp.Decision(bot);
         if (!action.HasValue) return false;
         var name = NativeGhostSystem.ActionName(action.Value);
         if (name != "ISBSpecialForces.Behavior.BlackDivision.ISBTacticalMove"
@@ -128,8 +128,8 @@ internal static class NativeGhostIsb
     {
         // Replay the destination already chosen by ISB without restarting its movement deadline.
         if (!NativeGhostSystem.OwnsInactiveMovement(bot) || !Valid(bot, agent) || !_running(agent) || !_hasDestination(agent)
-            || !bot.Brain.LastDecision.HasValue
-            || NativeGhostSystem.ActionName(bot.Brain.LastDecision.Value) != "ISBSpecialForces.Behavior.BlackDivision.ISBTacticalMove") return;
+            || !Il2Cpp.Decision(bot).HasValue
+            || NativeGhostSystem.ActionName(Il2Cpp.Decision(bot).Value) != "ISBSpecialForces.Behavior.BlackDivision.ISBTacticalMove") return;
         bot.Mover.GoToPoint(_destination(agent), true, -1f, false, true, true, false);
     }
 }

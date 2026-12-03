@@ -12,12 +12,12 @@ internal static class LootActorGuard
     internal static bool IsCurrent(BotOwner bot, Player player)
     {
         if (bot == null || player == null || bot.IsDead || bot.BotState == EBotState.Disposed
-            || !ReferenceEquals(bot.GetPlayer, player) || player.InventoryController == null)
+            || !Orbit.Helpers.Same.Ref(bot.GetPlayer, player) || player.InventoryController == null)
             return false;
         // Numeric bot IDs and body GameObjects can both be recycled. Ghost intentionally disables
         // the body, so activeInHierarchy and the native AI update state are not lifetime checks.
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
-        return agent != null && ReferenceEquals(agent.Bot, bot) && ReferenceEquals(agent.Player, player);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && Orbit.Helpers.Same.Ref(agent.Player, player);
     }
 
     internal static void RequireCurrent(BotOwner bot, CancellationToken ct)
@@ -32,8 +32,8 @@ internal static class LootActorGuard
     /// </summary>
     internal static bool OrbitOwnsBody(BotOwner bot)
     {
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
-        return agent != null && ReferenceEquals(agent.Bot, bot) && agent.IsActive;
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && agent.IsActive;
     }
 
     /// <summary>
@@ -48,8 +48,8 @@ internal static class LootActorGuard
 
     internal static Task<T> TrackTransaction<T>(BotOwner bot, Task<T> task)
     {
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
-        if (agent != null && ReferenceEquals(agent.Bot, bot)) agent.LootHandler?.TrackInventoryTransaction(task);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+        if (agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot)) agent.LootHandler?.TrackInventoryTransaction(task);
         return task;
     }
 

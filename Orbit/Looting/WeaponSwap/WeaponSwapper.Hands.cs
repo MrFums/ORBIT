@@ -36,7 +36,7 @@ public static partial class WeaponSwapper
         var player = bot?.GetPlayer;
         var target = selector == null ? null : player?.Inventory?.Equipment?.GetSlot(selector._mainWeapon)?.ContainedItem;
         return target is Weapon && player.HandsController is Player.FirearmController
-            && ReferenceEquals(target, player.HandsController.Item) && ReferenceEquals(target, bot.WeaponManager.CurrentWeapon)
+            && Orbit.Helpers.Same.Ref(target, player.HandsController.Item) && Orbit.Helpers.Same.Ref(target, bot.WeaponManager.CurrentWeapon)
             && selector.IsWeaponReady && !selector.IsChanging && !player.InventoryController.IsChangingWeapon;
     }
 

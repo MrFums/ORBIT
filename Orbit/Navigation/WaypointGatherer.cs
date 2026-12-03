@@ -54,10 +54,20 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         Log.Debug($"Quest POIs collected: {collection.Count - beforeQuest}");
 
         var beforeContainer = collection.Count;
+        int unspawned = 0;
         foreach (var container in Object.FindObjectsOfType<LootableContainer>())
         {
             if (container.transform == null || !container.enabled || container.Template == null)
                 continue;
+
+            // SPT 5.0: only containers the loot spawner filled get LootableContainer.Init(ItemController); SPT 5.0
+            // draws containers per group, so the rest have no ItemOwner (and 1.3.5 may disable them). Bots walked to
+            // them and found nothing (56 failed container loots in one Customs raid).
+            if (container.ItemOwner == null && container.GetComponentInParent<AirdropSynchronizableObject>() == null)
+            {
+                unspawned++;
+                continue;
+            }
 
             if (registerLandedAirdrop != null && container.GetComponentInParent<AirdropSynchronizableObject>() is { } drop)
             {
@@ -72,6 +82,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             ValidateAndAddWaypoint(collection, WaypointCategory.ContainerLoot, container.name, container.transform.position, target: container);
         }
         Log.Debug($"ContainerLoot POIs collected: {collection.Count - beforeContainer}");
+        if (unspawned > 0) Log.Info($"ContainerLoot: skipped {unspawned} containers with no loot this raid (no ItemOwner)");
 
         var beforeLoose = collection.Count;
         var lootItemsSeen = 0;
@@ -418,7 +429,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         // ExfiltrationPoint.Id is empty in SPT 4.0 (BSG API change), so the original MongoID-based equality
         // would collapse every exfil on the map into a single deduped entry. Dedupe on the component
         // reference instead — each ExfiltrationPoint is a unique MonoBehaviour.
-        public bool Equals(Exfil other) => ReferenceEquals(Point, other.Point);
+        public bool Equals(Exfil other) => Orbit.Helpers.Same.Ref(Point, other.Point);
 
         public override bool Equals(object obj) => obj is Exfil other && Equals(other);
 

@@ -3,7 +3,7 @@ using EFT;
 using Comfort.Common;
 using Orbit.Core;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -26,7 +26,7 @@ public class DormantVisionPatch : ModulePatch
         var person = __instance?.Person;
         if (person == null) return true;
         var dormant = DormancySystem.IsDormantProfile(person.ProfileId);
-        var spawn = !dormant && Singleton<OrbitManager>.Instance?.DormancySystem.DeferSpawnContact(__instance, firstSight: true, source: "vision") == true;
+        var spawn = !dormant && OrbitSingleton<OrbitManager>.Instance?.DormancySystem.DeferSpawnContact(__instance, firstSight: true, source: "vision") == true;
         AwakeVisionDiagnostics.Checked(__instance, dormant ? "ghost" : spawn ? "spawn" : "pass");
         if (!dormant && !spawn)
             return true;

@@ -6,8 +6,9 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Orbit.Debugging;
 
 namespace Orbit.Helpers;
@@ -52,7 +53,7 @@ internal sealed class DebugRelayTransfer
         {
             var report = Report(zip);
             VerifyIdentity(report, raid);
-            final = report["Raid"]?["EndedUtc"]?.Type != JTokenType.Null && report["Raid"]?["EndedUtc"] != null;
+            final = report["Raid"]?["EndedUtc"] != null;
         }
         await Send(new DebugRelayRequest { Operation = "begin", Raid = raid, Ticket = ticket,
             Hash = hash, Length = file.Length, Final = final }, cancel).ConfigureAwait(false);
@@ -141,16 +142,16 @@ internal sealed class DebugRelayTransfer
         if (wait > 0) await _delay((int)Math.Min(wait, 2000), cancel).ConfigureAwait(false);
     }
 
-    private static JObject Report(ZipArchive zip)
+    private static JsonObject Report(ZipArchive zip)
     {
         var entry = zip.GetEntry("report.json");
         if (entry == null || entry.Length > 1024 * 1024) throw new InvalidDataException("Missing or oversized host report.");
         using var reader = new StreamReader(entry.Open());
-        return JObject.Parse(reader.ReadToEnd());
+        return OrbitJson.ParseObject(reader.ReadToEnd());
     }
-    private static void VerifyIdentity(JObject report, DebugRaidLink raid)
+    private static void VerifyIdentity(JsonObject report, DebugRaidLink raid)
     {
-        var link = report["Raid"]?["Fika"]?.ToObject<DebugRaidLink>();
+        var link = OrbitJson.ToObject<DebugRaidLink>(report["Raid"]?["Fika"]);
         if (!DebugRelayProtocol.Valid(link) || !link.Authority || DebugRelayProtocol.Key(link) != DebugRelayProtocol.Key(raid))
             throw new InvalidDataException("Host archive belongs to a different raid.");
     }
@@ -187,13 +188,13 @@ internal sealed class DebugRelayTransfer
             using (var output = ZipFile.Open(staging, ZipArchiveMode.Create))
             {
                 var report = Report(local);
-                report["HostDebug"] = JObject.FromObject(new { Status = error == null ? "Included" : "Unavailable",
+                report["HostDebug"] = OrbitJson.FromObject(new { Status = error == null ? "Included" : "Unavailable",
                     Raid = raid, Cached = reply?.Cached ?? false, Final = reply?.Final ?? false,
                     Folder = error == null ? "Host/" : null, Error = error });
                 foreach (var entry in local.Entries.Where(e => e.FullName != "report.json")) Copy(entry, output, entry.FullName);
                 if (host != null) foreach (var entry in host.Entries) Copy(entry, output, "Host/" + entry.FullName);
                 using var writer = new StreamWriter(output.CreateEntry("report.json").Open());
-                writer.Write(report.ToString(Formatting.Indented));
+                writer.Write(report.ToJsonString(OrbitJson.Indented));
             }
             File.Replace(staging, path, null);
         }

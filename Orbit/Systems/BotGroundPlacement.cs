@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT;
 using UnityEngine;
 
@@ -7,7 +8,8 @@ namespace Orbit.Systems;
 // does not describe the physical floor or the clearance needed by a capsule on a slope.
 internal static class BotGroundPlacement
 {
-    private static readonly Collider[] Overlaps = new Collider[32];
+    // SPT 5.0: a managed array passed to a Physics NonAlloc call is copied, and the copy is what gets filled.
+    private static readonly Il2CppReferenceArray<Collider> Overlaps = new(32);
     private const float FloorRange = 0.65f;
 
     private struct Body
@@ -90,7 +92,7 @@ internal static class BotGroundPlacement
         var count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius, Overlaps, body.Mask, QueryTriggerInteraction.Ignore);
         if (count == Overlaps.Length)
         {
-            System.Array.Clear(Overlaps, 0, Overlaps.Length);
+            for (int c = 0; c < Overlaps.Length; c++) Overlaps[c] = null;
             return true; // An incomplete query cannot certify clearance.
         }
         var blocked = false;

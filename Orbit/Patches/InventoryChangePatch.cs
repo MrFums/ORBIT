@@ -3,7 +3,7 @@ using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
 using Orbit.Core;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -31,7 +31,7 @@ public class InventoryChangePatch : ModulePatch
     {
         if (!added || item == null) return;
 
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         if (manager?.WaypointSystem == null) return;
 
         manager.WaypointSystem.RemoveLooseLootByItemId(item.Id);

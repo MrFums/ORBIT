@@ -75,12 +75,15 @@ public static class GhostShotPlayback
         if (body == null) return null;
         // PlayAtPoint (not the Distant variant): the bank's own source group, mixer and 3D rolloff, the path
         // a real remote gunshot takes. Null = the bank's rolloff says the listener is out of earshot.
-        var source = audio.PlayAtPoint(position, body, listenerDistance, 1f);
+        // SPT 5.0 port: 1.3.5's PlayAtPoint(position, bank, ref PlayOptions) works the listener distance out itself.
+        var options = PlayOptions.Default;
+        options.volume = 1f;
+        var source = audio.PlayAtPoint(position, body, ref options);
         if (source == null || !sound.IsAutoWeapon) return source;
 
         var beat = body.ClipLength / LoopRounds;
         if (beat <= 0f) return source;
-        var pitch = source.source1 != null && source.source1.pitch > 0.01f ? source.source1.pitch : 1f;
+        var pitch = source.Source1 != null && source.Source1.pitch > 0.01f ? source.Source1.pitch : 1f;
         tailDelay = Mathf.Clamp(rounds, 1, LoopRounds) * beat / pitch;
         // Sample-accurate release of the loop, the way the game's weapon queue cuts it; PlayTail stops the
         // source as well in case the engine ignored the request.
@@ -92,10 +95,7 @@ public static class GhostShotPlayback
     public static void PlayTail(BetterAudio audio, WeaponSoundPlayer sound, BetterSource loopSource, Vector3 position, float listenerDistance)
     {
         try { if (loopSource != null) loopSource.Stop(0.02f); } catch { }
-        var tail = sound.IsSilenced
-            ? (sound.TailSilenced != null ? sound.TailSilenced : sound.Tail)
-            : sound.Tail;
-        if (tail != null) audio.PlayAtPoint(position, tail, listenerDistance, 1f);
+        // SPT 5.0 port: 1.3.5 has no tail banks, so the loop is only stopped.
     }
 
     /// <summary>Distant gunshots in EFT come from the BODY bank: it blends its clips by distance. A suppressed
@@ -103,9 +103,9 @@ public static class GhostShotPlayback
     public static SoundBank BodyBank(WeaponSoundPlayer sound)
     {
         if (sound == null) return null;
+        // SPT 5.0 port: 1.3.5's WeaponSoundPlayer has no Tail/TailSilenced banks.
         return sound.IsSilenced
-            ? (sound.BodySilenced != null ? sound.BodySilenced
-                : sound.Body != null ? sound.Body : sound.TailSilenced)
-            : (sound.Body != null ? sound.Body : sound.Tail);
+            ? (sound.BodySilenced != null ? sound.BodySilenced : sound.Body)
+            : sound.Body;
     }
 }

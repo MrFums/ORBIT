@@ -37,7 +37,7 @@ internal sealed class BodySpacing
         float nearest = .8f * .8f;
         foreach (var other in bodies)
         {
-            if (ReferenceEquals(agent, other) || other.IsDormant) continue;
+            if (Orbit.Helpers.Same.Ref(agent, other) || other.IsDormant) continue;
             var delta = origin - other.Position;
             if (Mathf.Abs(delta.y) > .65f) continue;
             float sq = delta.x * delta.x + delta.z * delta.z;
@@ -86,7 +86,7 @@ internal sealed class BodySpacing
     {
         foreach (var other in bodies)
         {
-            if (ReferenceEquals(other, agent) || other.IsDormant) continue;
+            if (Orbit.Helpers.Same.Ref(other, agent) || other.IsDormant) continue;
             if (Near(stand, other.Position)) return true;
             var spacing = other.Movement.Spacing;
             if (spacing._until > Time.time && Near(stand, spacing._target)) return true;

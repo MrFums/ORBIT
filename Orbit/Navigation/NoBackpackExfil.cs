@@ -68,7 +68,7 @@ internal static class NoBackpackExfil
         if (!CanPlan(agent) || ExfilArrival.IsUnavailable(exit)) return Preparation.Rejected;
         var bag = Backpack(agent);
         Drops.TryGetValue(agent, out var state);
-        if (state != null && (state.Exit != exit || (bag != null && (state.Confirmed || !ReferenceEquals(state.Bag, bag)))))
+        if (state != null && (state.Exit != exit || (bag != null && (state.Confirmed || !Orbit.Helpers.Same.Ref(state.Bag, bag)))))
         {
             Drops.Remove(agent);
             state = null;
@@ -111,7 +111,7 @@ internal static class NoBackpackExfil
             Log.Info($"{agent} NO-BACKPACK: dropping bag at {exit.name}, emergency={agent.SoloExtractIsEmergency}");
             agent.Bot.GetPlayer.InventoryController.ThrowItem(bag, downDirection: false, callback: _ =>
             {
-                if (!Drops.TryGetValue(agent, out var current) || !ReferenceEquals(current, state)
+                if (!Drops.TryGetValue(agent, out var current) || !Orbit.Helpers.Same.Ref(current, state)
                     || current.Attempts != attempt) return;
                 state.Pending = false;
                 Log.Info($"{agent} NO-BACKPACK: drop callback, slotEmpty={Backpack(agent) == null}");

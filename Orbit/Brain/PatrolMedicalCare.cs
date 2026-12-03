@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -67,7 +68,7 @@ internal sealed class PatrolMedicalCare
                 if (!heavy && !light && !fracture && !destroyed && missing < 1) continue;
                 if (!scanned)
                 {
-                    player.InventoryController.GetAcceptableItemsNonAlloc<Meds>(MedicalLootReserve.Carried, _items);
+                    Il2Cpp.AcceptableItems<Meds>(player.InventoryController, MedicalLootReserve.Carried, _items);
                     scanned = true;
                 }
                 foreach (var item in _items)
@@ -119,7 +120,7 @@ internal sealed class PatrolMedicalCare
             {
                 med.FirstAid.CurUsingMeds = selected;
                 med.FirstAid._bodyPartToHeal = target;
-                med.FirstAid.TryApplyToCurrentPart();
+                med.FirstAid.TryApplyToCurrentPart(new Il2CppSystem.Nullable<int>()); // SPT 5.0: a left-out Nullable defaults to null and throws
             }
             Log.Debug($"{agent} patrol medicine: {selected.TemplateId} on {target}, need={best}, started={med.Using}");
         }
@@ -140,7 +141,7 @@ internal sealed class PatrolMedicalCare
                     : buff.BuffType != EStimulatorBuffType.HealthRate || buff.Value <= 0) continue;
                 var stims = agent.Bot.Medecine.Stimulators;
                 stims._stimulator = stim;
-                stims.TryApply();
+                stims.TryApply(false, new Il2CppSystem.Nullable<int>()); // SPT 5.0: a left-out Nullable defaults to null and throws
                 if (stims.Using)
                 {
                     _nextStim = now + Math.Max(10f, buff.Delay + buff.Duration);

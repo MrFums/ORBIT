@@ -137,7 +137,7 @@ internal sealed class NativeGhostAdapters
         // The scheduler lives outside bot bodies and keeps ticking once per five seconds.
         // Never tick it a second time or substitute ORBIT objectives for the mod's blackboard.
         return new NativeGhostAdapters(null, true,
-            () => bot.BotsGroup == group && _rvrMember(bot) && ReferenceEquals(_rvrBoard(group), board),
+            () => bot.BotsGroup == group && _rvrMember(bot) && Orbit.Helpers.Same.Ref(_rvrBoard(group), board),
             () => _rvrOrders(board).Remove(bot));
     }
 
@@ -153,7 +153,7 @@ internal sealed class NativeGhostAdapters
         var manager = bot.GetComponent(binding.Type);
         if (manager == null || !binding.Available(manager) || binding.Point(manager) == null) return null;
         var adapter = new NativeGhostAdapters(faction, false,
-            () => ReferenceEquals(bot.GetComponent(binding.Type), manager)
+            () => Orbit.Helpers.Same.Ref(bot.GetComponent(binding.Type), manager)
                 && binding.Available(manager) && binding.Point(manager) != null);
         if (binding.Choose != null && binding.Set != null)
         {
@@ -183,7 +183,7 @@ internal sealed class NativeGhostAdapters
         var point = _checkpointPoint();
         if (point == null || Vector3.Distance(point.Position, target.Value) > 0.5f)
         { SuspendProgress(); return false; }
-        if (!_observing || !ReferenceEquals(point, _observedPoint)
+        if (!_observing || !Orbit.Helpers.Same.Ref(point, _observedPoint)
             || !recoveringLocally && (bot.Position - _progressPosition).sqrMagnitude > 9f)
         {
             _observing = true;
@@ -200,7 +200,7 @@ internal sealed class NativeGhostAdapters
         if (!Valid()) return false;
         var candidate = _chooseCover();
         var path = new NavMeshPath();
-        if (candidate == null || ReferenceEquals(candidate, point) || Vector3.Distance(candidate.Position, point.Position) < 1f
+        if (candidate == null || Orbit.Helpers.Same.Ref(candidate, point) || Vector3.Distance(candidate.Position, point.Position) < 1f
             || DangerZones.IsInside(candidate.Position)
             || !NavMesh.CalculatePath(bot.Position, candidate.Position, NavMesh.AllAreas, path)
             || path.status != NavMeshPathStatus.PathComplete || path.corners.Length < 2

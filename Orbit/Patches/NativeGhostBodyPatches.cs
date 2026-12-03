@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,15 +40,35 @@ internal static class NativeGhostBodyPatches
             Bind(harmony, typeof(BotSurgicalKit), "ApplyToCurrentPart");
             Bind(harmony, typeof(BotStimulators), "StartApplyToTarget", "TryApply");
             Bind(harmony, typeof(PatrollingData), "ComeToPoint");
-            Bind(harmony, typeof(PatrolLootPointsData), "ComeToLootPoint", "UpdateLootState");
-            harmony.Patch(AccessTools.Method(typeof(PatrolLootPointsData), "UpdateLootState", Type.EmptyTypes),
-                postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(LootUpdatePostfix)));
+            // SPT 5.0: 1.3.5 has no UpdateLootState (native looting became the async StartLooting). NativeGhostLoot is
+            // not Ready on this build, so a bot that loots natively stays awake and never reaches StartLooting asleep.
+            Bind(harmony, typeof(PatrolLootPointsData), "ComeToLootPoint");
             Bind(harmony, typeof(BotDeadBodyWork), "ManualUpdate");
             harmony.Patch(AccessTools.Method(typeof(BotDeadBodyWork), "ManualUpdate", Type.EmptyTypes),
                 postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(CorpseUpdatePostfix)));
             Bind(harmony, typeof(PatrollingAlternative), "UpdateNodeByBrain");
+            // SPT 5.0: a transpiler on a game method only sees the interop stub. Scope the patrol update with a
+            // prefix/finalizer and guard the reserve-way update it makes (every override) with a prefix instead.
             harmony.Patch(AccessTools.Method(typeof(PatrollingAlternative), "UpdateNodeByBrain"),
-                transpiler: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(GuardPatrolUpdate)));
+                prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(PatrolScopePrefix)) { priority = Priority.Last },
+                finalizer: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(PatrolScopeFinalizer)));
+            var reserveUpdates = typeof(AReserveWayAction).Assembly.GetTypes().Where(typeof(AReserveWayAction).IsAssignableFrom)
+                .Select(t => t.GetMethod("ManualUpdate", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+                    null, new[] { typeof(BotOwner) }, null))
+                .Where(m => m != null && !m.IsAbstract && m.ReturnType == typeof(EReserveWayResult)).ToArray();
+            if (reserveUpdates.Length == 0) throw new MissingMethodException(nameof(AReserveWayAction), "ManualUpdate");
+            foreach (var method in reserveUpdates)
+            {
+                // SPT 5.0: the base body is folded with ~140 others on 1.3.5; a detour there runs for all of them.
+                var shared = NativeShare.SharedWith(method);
+                if (shared < 0) throw new InvalidOperationException("shared-code check unavailable");
+                if (shared > 0)
+                {
+                    Log.Warning($"NATIVE GHOST: {method.DeclaringType?.Name}.ManualUpdate left unguarded: shares native code with {shared} other methods");
+                    continue;
+                }
+                harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(ReserveUpdatePrefix)));
+            }
             Bind(harmony, typeof(PatrolTakeItemsNode), "UpdateNodeByBrain");
             Bind(harmony, typeof(PatrolDropItemsNode), "UpdateNodeByBrain");
             NativeGhostCorpse.Prepare();
@@ -64,11 +85,12 @@ internal static class NativeGhostBodyPatches
 
     private static void Bind(Harmony harmony, Type type, params string[] names)
     {
-        var owner = AccessTools.Field(type, "_owner");
-        if (owner?.FieldType != typeof(BotOwner)) throw new MissingFieldException(type.FullName, "_owner");
+        // SPT 5.0: _owner is an interop property.
+        var owner = GameField.Find(type, "_owner");
+        if (GameField.TypeOf(owner) != typeof(BotOwner)) throw new MissingFieldException(type.FullName, "_owner");
         var instance = Expression.Parameter(typeof(object), "instance");
         var getter = Expression.Lambda<Func<object, BotOwner>>(
-            Expression.Field(Expression.Convert(instance, owner.DeclaringType), owner), instance).Compile();
+            GameField.Access(Expression.Convert(instance, owner.DeclaringType), owner), instance).Compile();
         foreach (var name in names)
         {
             // Include engine overrides, so a specialized weapon selector cannot bypass the guard.
@@ -80,6 +102,16 @@ internal static class NativeGhostBodyPatches
             {
                 if (method.ReturnType != typeof(void) && method.ReturnType != typeof(bool))
                     throw new InvalidOperationException($"Unexpected body operation signature: {method}");
+                // SPT 5.0: a target folded with other native methods would detour them all, so leave it unguarded.
+                // Folded bodies are tiny (often an empty override), and the outer entry points stay guarded.
+                // (Throwing here turned all native sleep off over one empty BotReload override on 1.3.5.)
+                var shared = NativeShare.SharedWith(method);
+                if (shared < 0) throw new InvalidOperationException("shared-code check unavailable");
+                if (shared > 0)
+                {
+                    Log.Warning($"NATIVE GHOST: {method.DeclaringType?.Name}.{name} left unguarded: shares native code with {shared} other methods");
+                    continue;
+                }
                 Owners[method] = getter;
                 harmony.Patch(method, prefix: new HarmonyMethod(typeof(NativeGhostBodyPatches),
                     method.ReturnType == typeof(bool) ? nameof(BoolPrefix) : nameof(VoidPrefix)));
@@ -107,21 +139,33 @@ internal static class NativeGhostBodyPatches
             __originalMethod.DeclaringType.Name + "." + __originalMethod.Name);
     }
 
-    private static IEnumerable<CodeInstruction> GuardPatrolUpdate(IEnumerable<CodeInstruction> instructions)
+    [ThreadStatic] private static BotOwner _patrolUpdate;
+
+    // Runs after VoidPrefix: only an update that is going ahead is scoped.
+    private static void PatrolScopePrefix(PatrollingAlternative __instance, bool __runOriginal, out BotOwner __state)
     {
-        var update = AccessTools.Method(typeof(AReserveWayAction), "ManualUpdate", new[] { typeof(BotOwner) });
-        var guarded = AccessTools.Method(typeof(NativeGhostPatrol), nameof(NativeGhostPatrol.ManualUpdate));
-        var result = instructions.ToList();
-        var replaced = 0;
-        foreach (var instruction in result)
-        {
-            if (!instruction.Calls(update)) continue;
-            instruction.opcode = OpCodes.Call;
-            instruction.operand = guarded;
-            replaced++;
-        }
-        if (replaced != 1) throw new InvalidOperationException("Native patrol update shape changed");
-        return result;
+        __state = _patrolUpdate;
+        if (__runOriginal && NativeGhostSystem.HasSleepers) _patrolUpdate = __instance._owner;
+    }
+
+    private static Exception PatrolScopeFinalizer(Exception __exception, BotOwner __state)
+    {
+        _patrolUpdate = __state;
+        return __exception;
+    }
+
+    // The one reserve-way update the patrol node makes (4.1 replaced that call). Consumed once, so an override
+    // calling its base is guarded only once.
+    // SPT 5.0: by position (__0): overrides name the parameter owner or bot.
+    private static bool ReserveUpdatePrefix(AReserveWayAction __instance, BotOwner __0, ref EReserveWayResult __result)
+    {
+        var bot = _patrolUpdate;
+        if (bot == null || !Orbit.Helpers.Same.Ref(bot, __0)) return true;
+        _patrolUpdate = null;
+        var guarded = NativeGhostPatrol.Guard(__instance, bot);
+        if (guarded == null) return true;
+        __result = guarded.Value;
+        return false;
     }
 
     private static bool DoorInteractPrefix(BotDoorOpener __instance, Door __0, EInteractionType __1)

@@ -15,7 +15,7 @@ internal sealed class ObjectiveWorkQueue
 
     internal bool TryTake(IObjectiveWork owner, int frame)
     {
-        if (ReferenceEquals(_running, owner)) return true;
+        if (Orbit.Helpers.Same.Ref(_running, owner)) return true;
         if (_frame != frame && _pending.Count == 0) { _frame = frame; return true; }
         Enqueue(owner);
         return false;

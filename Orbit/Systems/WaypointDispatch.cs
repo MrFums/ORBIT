@@ -48,8 +48,8 @@ public partial class WaypointSystem
                 : owner.SearchNear(this, entity, position, previous)).GetEnumerator();
         }
         internal bool Valid => Time.time - RequestedAt < 3f && (Squad == null ||
-            Leader != null && ReferenceEquals(Leader, Squad.Leader) && !Leader.Bot.IsDead
-            && ReferenceEquals(Objective, Squad.Objective.Location) && ObjectiveState == Squad.Objective.Status
+            Leader != null && Orbit.Helpers.Same.Ref(Leader, Squad.Leader) && !Leader.Bot.IsDead
+            && Orbit.Helpers.Same.Ref(Objective, Squad.Objective.Location) && ObjectiveState == Squad.Objective.Status
             && Extract == Squad.ExtractRequested && MainState == MainSignature(Squad)
             && (Leader.Position - Origin).sqrMagnitude < 25f && !ObjectiveCombat(Squad));
         public bool Step()
@@ -127,7 +127,7 @@ public partial class WaypointSystem
     private Waypoint RequestDispatch(Entity entity, Vector3 worldPos, Waypoint previous, bool investigation)
     {
         if (_dispatchSearches.TryGetValue(entity, out var search)
-            && (!search.Valid || search.Investigation != investigation || !ReferenceEquals(search.Previous, previous)
+            && (!search.Valid || search.Investigation != investigation || !Orbit.Helpers.Same.Ref(search.Previous, previous)
                 || (search.RequestPosition - worldPos).sqrMagnitude >= 25f))
         { CancelDispatch(entity); search = null; }
         if (search == null)

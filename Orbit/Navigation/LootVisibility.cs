@@ -1,3 +1,5 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Orbit.Helpers;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using EFT.Interactive;
@@ -11,9 +13,10 @@ internal static class LootVisibility
 {
     private enum Surface { Other, Wall, Building }
     private sealed class SurfaceInfo(Surface value) { internal readonly Surface Value = value; }
-    private static readonly ConditionalWeakTable<Collider, SurfaceInfo> surfaces = new();
-    private static readonly ConditionalWeakTable<Collider, SurfaceInfo>.CreateValueCallback classify = Classify;
-    private static readonly RaycastHit[] scratch = new RaycastHit[16];
+    private static readonly Orbit.Helpers.GameTable<Collider, SurfaceInfo> surfaces = new();
+    private static readonly System.Func<Collider, SurfaceInfo> classify = Classify;
+    // SPT 5.0: a managed array passed to a Physics NonAlloc call is copied, and the copy is what gets filled.
+    private static readonly Il2CppStructArray<RaycastHit> scratch = new(16);
 
     // Match structural asset identifiers. In particular a wall-mounted lamp or clock is its own asset.
     private const string Start = @"(?:^|[^a-zA-Z]|(?<=[a-z])(?=[A-Z]))";
@@ -181,7 +184,7 @@ internal static class LootVisibility
             || Mathf.Abs(near.position.y - far.position.y) > .65f
             || Vector3.Dot(near.position - contact.point, axis) * Vector3.Dot(far.position - contact.point, axis) >= 0f)
             return false;
-        return NavMesh.Raycast(near.position, far.position, out var edge, NavMesh.AllAreas)
+        return NavMeshCompat.Raycast(near.position, far.position, out var edge, NavMesh.AllAreas)
             && HorizontalDistanceSqr(edge.position, contact.point) <= .75f * .75f;
     }
 

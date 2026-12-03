@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT;
@@ -82,7 +83,7 @@ public partial class DormancySystem
         var group = bot.BotsGroup;
         for (var i = 0; group != null && i < group.MembersCount; i++)
         {
-            var member = group.Member(i);
+            var member = Il2Cpp.Member(group, i);
             if (member != null && !member.IsDead && !SpawnBodyCanWait(member, out reason)) return false;
         }
         return true;
@@ -143,7 +144,7 @@ public partial class DormancySystem
         var group = bot.BotsGroup;
         for (var i = 0; group != null && i < group.MembersCount; i++)
         {
-            var member = group.Member(i);
+            var member = Il2Cpp.Member(group, i);
             if (member != null && !member.IsDead && !Safe(member)) return false;
         }
         return true;

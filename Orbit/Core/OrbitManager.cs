@@ -180,7 +180,7 @@ public class OrbitManager
         var existing = _botRoster.GetAgent(bot);
         if (existing != null)
         {
-            if (!ReferenceEquals(existing.Bot, bot)) return null;
+            if (!Orbit.Helpers.Same.Ref(existing.Bot, bot)) return null;
             Log.Debug($"AddAgent: reusing {existing} (brain re-instantiation, no duplicate agent created)");
             return existing;
         }
@@ -245,7 +245,7 @@ public class OrbitManager
     public void RemoveAgent(Agent agent) => RemoveAgent(agent, detachedAlive: false);
 
     internal bool HasAgent(Agent agent)
-        => agent != null && ReferenceEquals(_botRoster.GetAgent(agent.Bot), agent);
+        => agent != null && Orbit.Helpers.Same.Ref(_botRoster.GetAgent(agent.Bot), agent);
 
     internal void RemoveAgent(Agent agent, bool detachedAlive)
     {

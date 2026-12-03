@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using Comfort.Common;
 using Orbit.Navigation;
@@ -73,7 +74,7 @@ internal static class BotLandingGuard
             if (Time.time >= rejected.Until || rejected.Bot == null || rejected.Bot.IsDead)
             { Rejections.RemoveAt(i); continue; }
             var delta = point - rejected.Point;
-            if (ReferenceEquals(bot, rejected.Bot) && delta.x * delta.x + delta.z * delta.z < 0.75f * 0.75f
+            if (Orbit.Helpers.Same.Ref(bot, rejected.Bot) && delta.x * delta.x + delta.z * delta.z < 0.75f * 0.75f
                 && Mathf.Abs(delta.y) < 1f) return true;
         }
         return false;
@@ -261,7 +262,7 @@ internal static class BotLandingGuard
         // Require a short route whose entire height stays within the starting floor band.
         if (!NavMesh.CalculatePath(origin, mesh, NavMesh.AllAreas, LocalPath)
             || LocalPath.status != NavMeshPathStatus.PathComplete) return false;
-        var count = LocalPath.GetCornersNonAlloc(WakeCorners);
+        var count = NavMeshCompat.GetCornersNonAlloc(LocalPath, WakeCorners);
         if (count == 0 || count >= WakeCorners.Length) return false;
         var length = 0f;
         var previous = origin;
@@ -293,7 +294,7 @@ internal static class BotLandingGuard
         // Sleeping rescue placements are checked again at wake, when physics resumes.
         if (bot.gameObject.activeSelf)
         {
-            Watches.RemoveAll(w => ReferenceEquals(w.Bot, bot));
+            Watches.RemoveAll(w => Orbit.Helpers.Same.Ref(w.Bot, bot));
             Watches.Add(new Watch { Bot = bot, Surface = surface, Landing = landing, From = from, Source = source,
                 Started = Time.time, NextRetry = Time.time + 0.5f, Repath = repath });
         }
@@ -307,7 +308,7 @@ internal static class BotLandingGuard
         // Certify the actual pose again instead of snapping to a stale corner on another floor.
         if (!PrepareWake(bot)) return;
         var landing = bot.GetPlayer.Position;
-        Watches.RemoveAll(w => ReferenceEquals(w.Bot, bot));
+        Watches.RemoveAll(w => Orbit.Helpers.Same.Ref(w.Bot, bot));
         Watches.Add(new Watch { Bot = bot, Surface = landing, Landing = landing, From = landing, Source = "wake",
             Started = Time.time, NextRetry = Time.time + .5f, Repath = repath });
     }

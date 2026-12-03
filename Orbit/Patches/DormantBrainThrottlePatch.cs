@@ -2,7 +2,7 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 

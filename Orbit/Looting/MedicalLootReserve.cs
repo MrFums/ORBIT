@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using EFT.HealthSystem;
@@ -92,10 +93,10 @@ internal sealed class MedicalLootReserve
         if (!usable) return null;
         try
         {
-            inventory.GetAcceptableItemsNonAlloc<Meds>(Carried, _carried);
+            Il2Cpp.AcceptableItems<Meds>(inventory, Carried, _carried);
             foreach (var med in _carried)
             {
-                if (ReferenceEquals(med, candidate)) return null;
+                if (Orbit.Helpers.Same.Ref(med, candidate)) return null;
                 var supply = Supply.Read(med);
                 if (supply.Choices != 0) _supplies.Add(supply);
             }

@@ -17,7 +17,7 @@ public static class OrbitTelemetry
     /// True when an OrbitManager singleton has been created (raid in progress). Cheap call — safe to invoke
     /// every tick.
     /// </summary>
-    public static bool IsAvailable => Singleton<OrbitManager>.Instance != null;
+    public static bool IsAvailable => OrbitSingleton<OrbitManager>.Instance != null;
 
     /// <summary>
     /// Bumped whenever a squad main objective flips to Completed, so a slow poller can detect completions via
@@ -35,7 +35,7 @@ public static class OrbitTelemetry
     /// <summary>Current hearing coverage at the squad listener, independent of sound events.</summary>
     public static OrbitGhostHearingState GetGhostHearingState(string profileId)
     {
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         if (manager?.DormancySystem == null || manager.AgentData == null || string.IsNullOrEmpty(profileId))
             return null;
         var agent = manager.AgentData.GetByProfileId(profileId);
@@ -134,7 +134,7 @@ public static class OrbitTelemetry
     public static OrbitBotObjective GetBotObjective(string profileId)
     {
         if (string.IsNullOrEmpty(profileId)) return null;
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         if (manager?.AgentData == null) return null;
 
         var agent = manager.AgentData.GetByProfileId(profileId);
@@ -198,7 +198,7 @@ public static class OrbitTelemetry
     /// </summary>
     public static OrbitFieldSnapshot GetFieldSnapshot()
     {
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         var ws = manager?.WaypointSystem;
         if (ws == null) return null;
 
@@ -257,7 +257,7 @@ public static class OrbitTelemetry
     public static List<OrbitSquadMainObjectives> GetMainObjectivesSnapshot()
     {
         var result = new List<OrbitSquadMainObjectives>();
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         if (manager?.SquadData == null) return result;
 
         var squads = manager.SquadData.Entities.Values;

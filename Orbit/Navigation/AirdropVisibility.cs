@@ -7,7 +7,7 @@ namespace Orbit.Navigation;
 /// <summary>Use the crate, not its ground navigation point, for visual discovery.</summary>
 internal static class AirdropVisibility
 {
-    private static readonly ConditionalWeakTable<LootableContainer, Transform> Crates = new();
+    private static readonly Orbit.Helpers.GameTable<LootableContainer, Transform> Crates = new();
 
     internal static void Register(LootableContainer container, Transform crateRoot)
     {

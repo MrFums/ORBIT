@@ -3,7 +3,7 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -54,15 +54,29 @@ public class NativeGhostPointOrderPatch : ModulePatch
 public class NativeGhostWayOrderPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
-        => AccessTools.Method(typeof(BotMover), nameof(BotMover.GoToByWay), new[] { typeof(Vector3[]), typeof(float) });
+        => AccessTools.Method(typeof(BotMover), nameof(BotMover.GoToByWay),
+            new[] { typeof(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3>), typeof(float) });
 
+    // SPT 5.0: the way is an IL2CPP array; copy it for the guard.
     [PatchPrefix]
-    public static bool Prefix(BotMover __instance, Vector3[] __0, float __1)
-        => NativeGhostSystem.AllowWayOrder(__instance, __0, __1);
+    public static bool Prefix(BotMover __instance, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3> __0, float __1, out Vector3[] __state)
+    {
+        __state = Copy(__0);
+        return NativeGhostSystem.AllowWayOrder(__instance, __state, __1);
+    }
 
+    // The prefix's managed copy rides in __state (a Vector3[] parameter here would not bind to the IL2CPP array).
     [PatchPostfix]
-    public static void Postfix(BotMover __instance, Vector3[] __0, float __1)
-        => NativeGhostSystem.RetainWayOrder(__instance, __0, __1);
+    public static void Postfix(BotMover __instance, float __1, Vector3[] __state)
+        => NativeGhostSystem.RetainWayOrder(__instance, __state, __1);
+
+    private static Vector3[] Copy(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3> way)
+    {
+        if (way == null) return null;
+        var copy = new Vector3[way.Length];
+        for (var i = 0; i < copy.Length; i++) copy[i] = way[i];
+        return copy;
+    }
 }
 
 // The original goal is lost when native zigzag navigation hands the mover only its corners.
@@ -105,6 +119,9 @@ public class NativeGhostZigzagGoalPatch : ModulePatch
 
 // Tactical movement tightens its arrival radius after issuing GoToPoint.
 // Keep the retained order in sync so it cannot complete before the native action does.
+// SPT 5.0: on 1.3.5 BotMover.SetReachDist has no native caller (CallerCount 0, InlinedInto empty), so game code never
+// tightens the radius this way; the patch still catches mods that call it through the interop (the detour is on the
+// native function). Kept for that case; it costs nothing when unused.
 public class NativeGhostReachDistancePatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()

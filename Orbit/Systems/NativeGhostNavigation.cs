@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -478,7 +479,7 @@ internal sealed class NativeGhostNavigation(BotOwner bot, DoorSystem doors)
                 || !Finite(hit.position) || Vector3.Distance(next, hit.position) > 0.05f
                 || DangerZones.IsInside(hit.position)
                 || (hit.position - from).sqrMagnitude < 0.000001f
-                || NavMesh.Raycast(from, hit.position, out _, NavMesh.AllAreas)) return false;
+                || NavMeshCompat.Raycast(from, hit.position, out _, NavMesh.AllAreas)) return false;
             from = hit.position;
             if (Vector3.Distance(from, end) < 0.01f) break;
         }
@@ -510,7 +511,7 @@ internal sealed class NativeGhostNavigation(BotOwner bot, DoorSystem doors)
     {
         var path = bot.Mover.ActualPathController.CurPath;
         if (path?.TargetPoint == null || !_target.HasValue) return;
-        if (!ReferenceEquals(path, _adjustedPath))
+        if (!Orbit.Helpers.Same.Ref(path, _adjustedPath))
         {
             _adjustedPath = path;
             _originalPathReach = path.ReachDist;
@@ -523,7 +524,7 @@ internal sealed class NativeGhostNavigation(BotOwner bot, DoorSystem doors)
         try
         {
             var path = bot?.Mover?.ActualPathController?.CurPath;
-            if (path != null && ReferenceEquals(path, _adjustedPath)) path.SetReachDist(_originalPathReach);
+            if (path != null && Orbit.Helpers.Same.Ref(path, _adjustedPath)) path.SetReachDist(_originalPathReach);
         }
         finally { _adjustedPath = null; }
     }
@@ -560,7 +561,7 @@ internal sealed class NativeGhostNavigation(BotOwner bot, DoorSystem doors)
                 if (!NavMesh.SamplePosition(next, out var hit, 0.75f, NavMesh.AllAreas)) { reason = "start-off-navmesh"; return false; }
                 if (!Finite(hit.position)) { reason = "start-nonfinite"; return false; }
                 if (DangerZones.IsInside(hit.position)) { reason = "start-danger"; return false; }
-                if (NavMesh.Raycast(from, hit.position, out _, NavMesh.AllAreas))
+                if (NavMeshCompat.Raycast(from, hit.position, out _, NavMesh.AllAreas))
                 {
                     if (i + 1 < corners.Length && CanContinuePastCorner(from, corner, corners[i + 1], doors)) break;
                     reason = "start-navmesh-edge"; return false;

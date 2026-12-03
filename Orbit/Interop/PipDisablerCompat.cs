@@ -11,13 +11,14 @@ namespace Orbit.Interop;
 internal static class PipDisablerCompat
 {
     internal const string PluginGuid = "com.fiodor.pipdisabler";
-    private static BaseUnityPlugin _plugin;
+    private static object _plugin;
     private static Func<bool> _active, _freelook;
     private static Func<OpticSight> _optic;
     private static Func<float> _zoom;
 
     internal static void Initialize()
     {
+        // SPT 5.0 port: BepInEx 6 plugin instances are not MonoBehaviours, so there is no isActiveAndEnabled check.
         _plugin = null;
         _active = _freelook = null;
         _optic = null;
@@ -51,7 +52,7 @@ internal static class PipDisablerCompat
     internal static bool TryRead(Player player, out float zoom)
     {
         zoom = 1f;
-        if (_plugin == null || !_plugin.isActiveAndEnabled || player == null || !player.IsYourPlayer) return false;
+        if (_plugin == null || player == null || !player.IsYourPlayer) return false;
         try
         {
             if (player.HealthController is not { IsAlive: true }

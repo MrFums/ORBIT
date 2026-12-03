@@ -297,7 +297,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
                         _stuckEnRouteTracker.Remove(agent.Id);
                     }
                     else if (!_stuckEnRouteTracker.TryGetValue(agent.Id, out var t)
-                             || !ReferenceEquals(t.objective, objective)
+                             || !Orbit.Helpers.Same.Ref(t.objective, objective)
                              || t.locId != objective.Location.Id)
                     {
                         _stuckEnRouteTracker[agent.Id] = (objective, objective.Location.Id, agent.Position, Time.time);
@@ -838,7 +838,7 @@ public class GotoObjectiveAction(AgentData dataset, MovementSystem movementSyste
         {
             // The string overload resolves the player without an IDissonancePlayer reference.
             Orbit.Api.OrbitExtractionEvents.Raise(exfil);
-            exfil.OnItemTransferred(agent.Bot.GetPlayer.ProfileId);
+            exfil.OnItemTransferred(agent.Bot.GetPlayer.PlayerId); // 4.1: profile id
 
             if (exfil.Status == EExfiltrationStatus.UncompleteRequirements)
                 exfil.SetStatusLogged(EExfiltrationStatus.Countdown, "Orbit-Proceed-VEx");

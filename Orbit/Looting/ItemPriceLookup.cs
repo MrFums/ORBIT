@@ -16,11 +16,15 @@ public static class ItemPriceLookup
         // Normal clients: read EFT's handbook directly (unchanged). On a FIKA headless client this Instance
         // is never created (issue #5), so fall back to the server-fetched price cache populated at init.
         var handbook = Singleton<EFT.HandBook.Handbook>.Instance;
-        if (!ReferenceEquals(_source, handbook)) { Prices.Clear(); _source = handbook; }
+        if (!Orbit.Helpers.Same.Ref(_source, handbook)) { Prices.Clear(); _source = handbook; }
         // MongoID is a value type. Comparing it with null converts null to MongoID and throws.
         string id = item.Template._id;
         if (string.IsNullOrEmpty(id)) return 0f;
         if (Prices.TryGetValue(id, out var cached)) return cached;
+        // SPT 5.0 port: items with no handbook node (equipment root, pockets, special containers) make the native
+        // GetBasePrice log "node for item id: <id> is null" [game]. The server handbook cache holds the same items,
+        // so an id it lacks is priced 0 without asking the game.
+        if (HandbookPriceCache.Loaded && !HandbookPriceCache.TryGet(id, out _)) return Prices[id] = 0f;
         if (handbook != null)
         {
             try { return Prices[id] = (float)handbook.GetBasePrice(id); }

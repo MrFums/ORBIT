@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using EFT;
 
 namespace Orbit.Systems;
@@ -33,7 +34,7 @@ internal static class NativeGhostMarksman
     // clears the standby cover target without moving the bot or running UpdateNode's teleport fallback.
     internal static void ReleaseStandBy(BotOwner bot)
     {
-        if (bot.Brain.LastDecision is not { } decision || !SupportsStandBy(bot, decision)) return;
+        if (Il2Cpp.Decision(bot) is not { } decision || !SupportsStandBy(bot, decision)) return;
         var previous = bot.StandBy.StandByType;
         bot.StandBy.Activate();
         Log.Info($"NATIVE GHOST: {bot.Profile.Nickname} sniper standby handoff from={previous}; native decisions resumed");

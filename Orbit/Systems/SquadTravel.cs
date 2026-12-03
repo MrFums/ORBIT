@@ -33,7 +33,7 @@ internal static class SquadTravel
         for (int i = 0; i < squad.Members.Count; i++)
         {
             var member = squad.Members[i];
-            if (ReferenceEquals(member, agent)) { slot = i; continue; }
+            if (Orbit.Helpers.Same.Ref(member, agent)) { slot = i; continue; }
             if (member.IsActive && !member.IsDormant && member.Movement.Status == MovementStatus.Moving
                 && (member.Position - agent.Position).sqrMagnitude < 900f) nearbyMember = true;
         }
@@ -95,7 +95,7 @@ internal static class SquadTravel
         target = default;
         if (!NavMesh.SamplePosition(candidate, out var hit, .55f, NavMesh.AllAreas)
             || Mathf.Abs(hit.position.y - candidate.y) > .5f
-            || NavMesh.Raycast(from, hit.position, out _, NavMesh.AllAreas)) return false;
+            || NavMeshCompat.Raycast(from, hit.position, out _, NavMesh.AllAreas)) return false;
         var delta = hit.position - from;
         int mask = LayersMaskController.HighPolyWithTerrainMask | (1 << LayersMaskController.DoorLayer);
         if (Physics.SphereCast(from + Vector3.up * .8f, .3f, delta.normalized, out _, delta.magnitude,

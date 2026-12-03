@@ -17,7 +17,7 @@ public class Entity(int id, float[] taskScores) : IEquatable<Entity>
 
     public bool Equals(Entity other)
     {
-        if (ReferenceEquals(other, null))
+        if (Orbit.Helpers.Same.Ref(other, null))
             return false;
         return Id == other.Id;
     }
@@ -25,7 +25,7 @@ public class Entity(int id, float[] taskScores) : IEquatable<Entity>
     public override bool Equals(object obj)
     {
         if (obj is null) return false;
-        if (ReferenceEquals(this, obj)) return true;
+        if (Orbit.Helpers.Same.Ref(this, obj)) return true;
         // (Entity), NOT (Agent): this base-class override runs for every subtype, and the old hard cast
         // to Agent threw InvalidCastException the first time two Squads landed in the same hash bucket
         // (squad ids are recycled, so same-id collisions are routine).

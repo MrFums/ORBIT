@@ -5,18 +5,24 @@ using System.Reflection;
 using System.Reflection.Emit;
 using EFT;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
 // Filter eligibility before BigBrain starts a layer or runs its decision. Keep its priority
 // ordering, transitions and custom wrappers (including those belonging to other mods) intact.
-internal sealed class ManagedLayerSelectionPatch : ModulePatch
+// SPT 5.0 port: SPTushonka's ModulePatch has no transpilers, so this is patched with Harmony directly.
+// The target is BigBrain's managed prefix, so a transpiler still works here (unlike on game methods).
+internal static class ManagedLayerSelectionPatch
 {
-    protected override MethodBase GetTargetMethod()
-        => AccessTools.Method(AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch"), "PatchPrefix");
+    internal static void Enable()
+    {
+        var target = AccessTools.Method(AccessTools.TypeByName("DrakiaXYZ.BigBrain.Patches.BotBaseBrainUpdatePatch"), "PatchPrefix")
+            ?? throw new MissingMethodException("BigBrain BotBaseBrainUpdatePatch.PatchPrefix");
+        new Harmony("orbit.managed-layer-selection").Patch(target,
+            transpiler: new HarmonyMethod(typeof(ManagedLayerSelectionPatch), nameof(Transpile)));
+    }
 
-    [PatchTranspiler]
     public static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var code = instructions.ToList();

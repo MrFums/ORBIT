@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using Comfort.Common;
 using EFT;
 using EFT.Interactive;
@@ -81,13 +82,13 @@ internal static class NativeGhostRelocation
             || Vector3.Dot(offset, landing - offset) < 0f) return false;
         var mate = other.AIData?.BotOwner;
         var group = bot.BotsGroup;
-        if (mate == null || group == null || !ReferenceEquals(group, mate.BotsGroup)
+        if (mate == null || group == null || !Orbit.Helpers.Same.Ref(group, mate.BotsGroup)
             || !NativeGhostSystem.OwnsInactiveMovement(bot) || !NativeGhostSystem.OwnsInactiveMovement(mate)
             || NativeGhostSystem.MovementPinned(bot) || NativeGhostSystem.MovementPinned(mate)) return false;
         // Use the game's IPlayer bridges, as the hostility checks do, without adding voice-chat dependencies.
         var world = Singleton<GameWorld>.Instance;
-        var otherPlayer = world.GetAlivePlayerBridgeByProfileID(other.ProfileId)?.iPlayer;
-        var ownPlayer = world.GetAlivePlayerBridgeByProfileID(bot.GetPlayer.ProfileId)?.iPlayer;
+        var otherPlayer = Il2Cpp.AliveBridge(world, other.ProfileId)?.iPlayer;
+        var ownPlayer = Il2Cpp.AliveBridge(world, bot.GetPlayer.ProfileId)?.iPlayer;
         return otherPlayer != null && ownPlayer != null && !group.IsEnemy(otherPlayer) && !group.IsEnemy(ownPlayer);
     }
 

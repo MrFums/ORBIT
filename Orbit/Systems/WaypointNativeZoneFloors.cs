@@ -1,9 +1,11 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Orbit.Zones;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
 
 namespace Orbit.Systems;
 
@@ -57,7 +59,7 @@ public partial class WaypointSystem
             return result;
         }
         // Only immutable JSON crosses to the HTTP continuation; no Unity objects on background threads.
-        _ = ReportNativeZoneFloors(JsonConvert.SerializeObject(new
+        _ = ReportNativeZoneFloors(OrbitJson.Serialize(new
             { MapId = _zoneKey, CatalogRevision = FloorCatalog.RevisionFor(_zoneKey), Floors = result }));
         return result;
     }

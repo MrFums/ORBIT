@@ -30,14 +30,14 @@ internal static class NativeAwakeGrenadeDiagnostics
     internal static void Clear() => AgentObservations.Clear();
     internal static void Forget(BotOwner bot)
     {
-        if (!ReferenceEquals(bot, null)) AgentObservations.Remove(bot);
+        if (!Orbit.Helpers.Same.Ref(bot, null)) AgentObservations.Remove(bot);
     }
 
     // Called by the existing Ghost poll for registered Agents, including those never asleep.
     // The common case only reads the current decision; reflection is reserved for a report.
     internal static void ObserveAgent(BotOwner bot, bool ghost)
     {
-        var decision = bot?.Brain?.LastDecision;
+        var decision = Il2Cpp.Decision(bot);
         if (bot == null || bot.IsDead || ghost || !bot.gameObject.activeSelf
             || bot.BotState != EBotState.Active || !decision.HasValue
             || NativeGhostSystem.ActionName(decision.Value) != ActionName)
@@ -85,11 +85,11 @@ internal static class NativeAwakeGrenadeDiagnostics
         if (Read(manager, "Bots") is not IDictionary bots) return "sain=unavailable reason=bot-registry";
         // Do not retain a manager or bot across raids. Match the actual owner as well as the key.
         var component = bots[bot.ProfileId];
-        if (component == null || !ReferenceEquals(Read(component, "BotOwner"), bot))
+        if (component == null || !Orbit.Helpers.Same.Ref(Read(component, "BotOwner"), bot))
         {
             component = null;
             foreach (var candidate in bots.Values)
-                if (candidate != null && ReferenceEquals(Read(candidate, "BotOwner"), bot))
+                if (candidate != null && Orbit.Helpers.Same.Ref(Read(candidate, "BotOwner"), bot))
                 { component = candidate; break; }
         }
         if (component == null) return "sain=unavailable reason=bot-component";

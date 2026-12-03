@@ -25,11 +25,11 @@ internal static class GhostWeaponVisuals
             if (Time.time >= NextScan)
             {
                 NextScan = Time.time + 2f;
-                Root.GetComponentsInChildren(true, RendererScratch);
+                Il2Cpp.ComponentsInChildren(Root.transform, true, RendererScratch);
                 foreach (var renderer in RendererScratch)
                     if (renderer != null && !Renderers.ContainsKey(renderer))
                         Renderers.Add(renderer, renderer.forceRenderingOff);
-                Root.GetComponentsInChildren(true, LightScratch);
+                Il2Cpp.ComponentsInChildren(Root.transform, true, LightScratch);
                 foreach (var light in LightScratch)
                     if (light != null && !Lights.ContainsKey(light)) Lights.Add(light, light.enabled);
             }
@@ -85,14 +85,14 @@ internal static class GhostWeaponVisuals
 
     internal static void Wake(Player player)
     {
-        if (ReferenceEquals(player, null)) return;
+        if (Orbit.Helpers.Same.Ref(player, null)) return;
         for (var i = Active.Count - 1; i >= 0; i--)
-            if (ReferenceEquals(Active[i].Player, player)) Release(Active[i].Root, waking: true);
+            if (Orbit.Helpers.Same.Ref(Active[i].Player, player)) Release(Active[i].Root, waking: true);
     }
 
     internal static void Release(GameObject root, bool waking = false)
     {
-        if (ReferenceEquals(root, null) || !ByRoot.TryGetValue(root, out var mask)) return;
+        if (Orbit.Helpers.Same.Ref(root, null) || !ByRoot.TryGetValue(root, out var mask)) return;
         ByRoot.Remove(root); Active.Remove(mask);
         try { mask.Restore(waking); Report(mask, waking ? "visible after wake" : "restored"); }
         catch (Exception error) { Failure(error); }

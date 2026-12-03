@@ -74,7 +74,7 @@ public static partial class WeaponSwapper
                                 || (primary2Slot != null && primary2Slot.CheckCompatibility(candidate));
         if (!candidateFitsPrimary && !candidateFitsHolster) return WouldSwapResult.No;
 
-        var mapId = Singleton<OrbitManager>.Instance?.MapId;
+        var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
         var weights = MapWeaponWeights.Resolve(mapId);
         // Candidate ammo pool = what the bot will really own after the swap, see BuildCandidatePool.
         var inventoryItems = CollectBotInventoryAmmoPool(bot);
@@ -167,24 +167,24 @@ public static partial class WeaponSwapper
 
     public static bool IsInHands(BotOwner bot, Item item)
     {
-        try { return item != null && ReferenceEquals(bot?.GetPlayer?.HandsController?.Item, item); }
+        try { return item != null && Orbit.Helpers.Same.Ref(bot?.GetPlayer?.HandsController?.Item, item); }
         catch { return false; }
     }
 
     private static void RegisterDormantEquip(BotOwner bot, Weapon candidate, string nick)
     {
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         if (agent == null) return;
         agent.GhostHandsResync = true;
         // First primary was empty: the candidate IS the main weapon from now on.
         var primary1 = bot.GetPlayer?.Inventory?.Equipment?.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem;
-        if (ReferenceEquals(primary1, candidate)) agent.GhostBestWeapon = candidate;
+        if (Orbit.Helpers.Same.Ref(primary1, candidate)) agent.GhostBestWeapon = candidate;
         Log.Info($"WeaponSwap({nick}): ghost equipped {candidate.LocalizedName()} without drawing it, hands resync queued for the wake");
     }
 
     private static void RegisterPendingPromotion(BotOwner bot, Weapon candidate, string nick)
     {
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         if (agent == null) return;
         agent.GhostPendingPromotion = candidate;
         agent.GhostBestWeapon = candidate;
@@ -220,7 +220,7 @@ public static partial class WeaponSwapper
     public static async Task PromotePendingAsync(BotOwner bot, CancellationToken ct)
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         var candidate = agent?.GhostPendingPromotion;
         if (candidate == null || agent.IsDormant) return;
         agent.GhostPendingPromotion = null;
@@ -231,7 +231,7 @@ public static partial class WeaponSwapper
             var equipment = bot.GetPlayer?.Inventory?.Equipment;
             var current1 = equipment?.GetSlot(EquipmentSlot.FirstPrimaryWeapon)?.ContainedItem as Weapon;
             var current2 = equipment?.GetSlot(EquipmentSlot.SecondPrimaryWeapon)?.ContainedItem as Weapon;
-            if (current1 == null || !ReferenceEquals(current2, candidate))
+            if (current1 == null || !Orbit.Helpers.Same.Ref(current2, candidate))
             {
                 Log.Debug($"WeaponSwap({nick}): pending promotion dropped, {candidate.LocalizedName()} is no longer parked in primary2");
                 return;
@@ -301,7 +301,7 @@ public static partial class WeaponSwapper
         var primary2Slot = equipment.GetSlot(EquipmentSlot.SecondPrimaryWeapon);
         var holsterSlot = equipment.GetSlot(EquipmentSlot.Holster);
 
-        var mapId = Singleton<OrbitManager>.Instance?.MapId;
+        var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
         var weights = MapWeaponWeights.Resolve(mapId);
         const float margin = LootConfig.SwapMargin;
         Log.Debug($"WeaponSwap({nick}): map={mapId ?? "?"} weights=ergo×{weights.Ergo:F2} recoil×{weights.Recoil:F2} dist×{weights.EffectiveDist:F2} ammoQ×{weights.AmmoQuality:F2}, margin={margin:F2}");
@@ -485,7 +485,7 @@ public static partial class WeaponSwapper
         where T : IOperationResult
     {
         LootActorGuard.RequireOrbitOwned(bot, ct);
-        var handler = Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler;
+        var handler = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler;
         // Non-loot callers also use this helper; only the owning session records its outcome.
         handler?.CheckInventoryForSession(ct);
         if (PackNStrapCompat.TakesProtectedItem(op.Value)) return false;
@@ -496,7 +496,7 @@ public static partial class WeaponSwapper
         using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         try
         {
-            var transaction = LootActorGuard.TrackTransaction(bot, ic.TryRunNetworkTransaction(op, null));
+            var transaction = LootActorGuard.TrackTransaction(bot, MainThread.Await(ic.TryRunNetworkTransaction(op, null)));
             var result = await LootActorGuard.AwaitTransaction(transaction, waitCts.Token);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             if (!result.Succeed)
@@ -509,7 +509,7 @@ public static partial class WeaponSwapper
                 return false;
             }
             Log.Debug($"WeaponSwap.{label}({nick}): tx DONE (succeeded), settling {PostTransactionSettleMs}ms");
-            Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+            OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
             await Task.Delay(PostTransactionSettleMs, ct);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             return true;
@@ -594,7 +594,7 @@ public static partial class WeaponSwapper
         // Whatever the transaction reports (done, refused after the transaction began, or timed out and fast-forwarded), the weapon slots may now hold other weapons than the game's
         // per-slot BotWeaponInfo was built for: bring those entries in line with what the slots hold now.
         if (itemA is Weapon || itemB is Weapon)
-            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(bot));
+            Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(bot));
         var weaponSlots = itemA is Weapon || itemB is Weapon ? WeaponSlotsOf(bot, addrA, addrB) : null;
         try
         {
@@ -622,7 +622,7 @@ public static partial class WeaponSwapper
             var slot = address?.Container as Slot;
             if (slot == null) return;
             var owner = address.GetOwnerOrNull();
-            if (owner == null || !ReferenceEquals(owner, bot.GetPlayer?.InventoryController)) return;
+            if (owner == null || !Orbit.Helpers.Same.Ref(owner, bot.GetPlayer?.InventoryController)) return;
             if (!System.Enum.TryParse(slot.ID, out EquipmentSlot kind)) return;
             if (kind != EquipmentSlot.FirstPrimaryWeapon && kind != EquipmentSlot.SecondPrimaryWeapon && kind != EquipmentSlot.Holster) return;
             slots ??= new List<EquipmentSlot>(2);
@@ -658,10 +658,10 @@ public static partial class WeaponSwapper
                     if (old != null && info.Remove(slot)) Log.Debug($"WeaponSwap.Swap({nick}): {slot} is empty, dropped its weapon info");
                     continue;
                 }
-                if (old != null && ReferenceEquals(old.weapon, held)) continue;
-                var fresh = new BotWeaponInfo(bot, held, slot, manager.ChangeToMode);
+                if (old != null && Orbit.Helpers.Same.Ref(old.weapon, held)) continue;
+                var fresh = new BotWeaponInfo(bot, held, slot, NativeChangeAction(manager));
                 info[slot] = fresh;
-                if (old != null && ReferenceEquals(manager._currentWeaponInfo, old)) manager._currentWeaponInfo = fresh;
+                if (old != null && Orbit.Helpers.Same.Ref(manager._currentWeaponInfo, old)) manager._currentWeaponInfo = fresh;
                 Log.Debug($"WeaponSwap.Swap({nick}): rebuilt the weapon info of {slot} for {held.LocalizedName()}");
             }
         }
@@ -730,18 +730,18 @@ public static partial class WeaponSwapper
             var sb = new System.Text.StringBuilder();
             sb.Append(operation?.GetType().Name ?? "?");
             IItemOwner sourceOwner = null;
-            if (operation is MoveResult move && move._item != null)
+            if (operation is MoveResult move && move.Item != null)
             {
-                var to = move._to;
-                sb.Append($" {move._item.LocalizedName()} {DescribeAddress(move._item.CurrentAddress, bot)} -> {DescribeAddress(to, bot)} in {to?.Container?.ParentItem?.LocalizedName() ?? "?"} [{to}]");
-                var check = move._item.CheckAction(to);
+                var to = move.To;
+                sb.Append($" {move.Item.LocalizedName()} {DescribeAddress(move.Item.CurrentAddress, bot)} -> {DescribeAddress(to, bot)} in {to?.Container?.ParentItem?.LocalizedName() ?? "?"} [{to}]");
+                var check = move.Item.CheckAction(to);
                 sb.Append(check.Failed ? $", CheckAction: {check.Error?.GetType().Name} {check.Error}" : ", CheckAction passes now");
-                sourceOwner = move._item.Parent?.GetOwner();
+                sourceOwner = move.Item.Parent?.GetOwner();
             }
             sb.Append($", inventory blocked: {ic.IsInventoryBlocked()}");
             sb.Append($", hands: {bot.GetPlayer.HandsController?.GetType().Name ?? "none"} holding {bot.GetPlayer.HandsController?.Item?.LocalizedName() ?? "nothing"}");
             AppendActiveEvents(sb, "bot", ic, bot);
-            if (sourceOwner != null && !ReferenceEquals(sourceOwner, ic)) AppendActiveEvents(sb, "source", sourceOwner, bot);
+            if (sourceOwner != null && !Orbit.Helpers.Same.Ref(sourceOwner, ic)) AppendActiveEvents(sb, "source", sourceOwner, bot);
             return sb.ToString();
         }
         catch (System.Exception e)
@@ -781,7 +781,7 @@ public static partial class WeaponSwapper
             return false;
         }
         if (item is Weapon)
-            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(bot));
+            Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(bot));
         return await RunGuardedTransactionAsync(bot, op, $"Move({item.LocalizedName()}: {fromDesc}→{destSlotId})", nick, ct);
     }
 
@@ -809,7 +809,7 @@ public static partial class WeaponSwapper
         {
             var addressOwner = address?.GetOwnerOrNull();
             var botOwner = bot?.GetPlayer?.InventoryController;
-            if (addressOwner != null && botOwner != null && ReferenceEquals(addressOwner, botOwner))
+            if (addressOwner != null && botOwner != null && Orbit.Helpers.Same.Ref(addressOwner, botOwner))
                 return "bot";
             return "corpse/external";
         }
@@ -858,7 +858,7 @@ public static partial class WeaponSwapper
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null) return;
         // Reuse the bot's mini-loot threshold: a mod worth picking off the floor is worth saving off a discard.
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
         var resolved = agent != null
             ? Orbit.Tasks.Actions.LootContainerAction.GetOrResolveAgentMiniLootThreshold(agent)
             : OrbitLootHandler.DefaultMinPickupPrice;
@@ -981,5 +981,18 @@ public static partial class WeaponSwapper
         foreach (var item in equipment.GetAllItems())
             if (item != null) list.Add(item);
         return list;
+    }
+
+    // SPT 5.0: BotWeaponInfo wants an IL2CPP Func. Giving the game a C# callback it calls for a return value
+    // crashes, so reuse the one the game bound natively to ChangeToMode.
+    private static Il2CppSystem.Func<Weapon.EFireMode, bool> NativeChangeAction(BotWeaponManager manager)
+    {
+        var current = manager._currentWeaponInfo?._changeAction;
+        if (current != null) return current;
+        var infos = manager.info;
+        if (infos != null)
+            foreach (var entry in infos)
+                if (entry.Value?._changeAction is { } action) return action;
+        throw new System.InvalidOperationException("No native fire-mode delegate to reuse; weapon info not rebuilt.");
     }
 }

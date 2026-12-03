@@ -26,7 +26,7 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
     {
         float now = Time.time;
         if (now < _nextCheck) return;
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(BotOwner);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(BotOwner);
         if (!PatrolMedicalCare.Ready(agent))
         {
             _nextCheck = now + 1f;
@@ -195,7 +195,7 @@ public class OrbitBrainLayer : CustomLayer
 
     public OrbitBrainLayer(BotOwner botOwner, int priority) : base(botOwner, priority)
     {
-        _orbit = Singleton<OrbitManager>.Instance;
+        _orbit = OrbitSingleton<OrbitManager>.Instance;
         _brain = botOwner.Brain.BaseBrain;
         _restoreControl = AttachAgent;
         _excluded = IsExcludedRole(botOwner);
@@ -222,7 +222,7 @@ public class OrbitBrainLayer : CustomLayer
     private void AttachAgent()
     {
         // A replacement brain may have no ORBIT layer at all. Never revive a stale layer.
-        if (!ReferenceEquals(_brain, BotOwner.Brain.BaseBrain))
+        if (!Orbit.Helpers.Same.Ref(_brain, BotOwner.Brain.BaseBrain))
         {
             _orbit.BotExclusions.UnregisterLayer(BotOwner);
             return;
@@ -275,7 +275,7 @@ public class OrbitBrainLayer : CustomLayer
     private void OnLayerChanged(AICoreLayer<BotLogicDecision> layer)
     {
         if (!_orbit.BotExclusions.IsCurrentLayer(BotOwner, _restoreControl)
-            || !ReferenceEquals(_brain, BotOwner.Brain.BaseBrain))
+            || !Orbit.Helpers.Same.Ref(_brain, BotOwner.Brain.BaseBrain))
         {
             _brain.OnLayerChangedTo -= OnLayerChanged;
             return;
@@ -354,7 +354,7 @@ public class OrbitBrainLayer : CustomLayer
     {
         if (_excluded || _agent == null || Orbit.Api.OrbitBotControl.IsBotExcluded(BotOwner)
             || !_orbit.BotExclusions.IsCurrentLayer(BotOwner, _restoreControl)
-            || !ReferenceEquals(_brain, BotOwner.Brain.BaseBrain)) return false;
+            || !Orbit.Helpers.Same.Ref(_brain, BotOwner.Brain.BaseBrain)) return false;
         // A sleeper never hands its inactive body to BSG. Healing and combat cannot happen on it, and
         // when the meds gate below let PatrolAssault take a dormant bot, BSG started a first aid on a
         // body whose animator was off: Medecine.Using stayed stuck and the bot could not walk a single

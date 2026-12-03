@@ -6,7 +6,7 @@ using EFT;
 using HarmonyLib;
 using Orbit.Navigation;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -24,7 +24,6 @@ internal static class SpawnDeathDiagnostics
         internal bool Reported;
     }
     private static readonly Dictionary<Player, Entry> Entries = new();
-    private static readonly FieldInfo Aggressor = AccessTools.Field(typeof(Player), "LastAggressor");
     internal static void Clear() => Entries.Clear();
 
     internal static void Register(BotOwner bot, bool active = false)
@@ -52,7 +51,7 @@ internal static class SpawnDeathDiagnostics
             var detail = FormattableString.Invariant($"damageType={damageType} activeAge={activeAge:F3}s preparedAge={Time.realtimeSinceStartup - entry.Prepared:F3}s")
                 + $" spawn={entry.Position} position={player.Position} state={bot.BotState} bodyActive={bot.gameObject.activeSelf}"
                 + $" ghost={DormancySystem.IsDormantProfile(player.ProfileId)} role={player.Profile?.Info?.Settings?.Role}"
-                + $" aggressor={(Aggressor?.GetValue(player) as IPlayer)?.ProfileId ?? "none"} killer={player.KillerId ?? "none"}"
+                + $" aggressor={player.LastAggressor?.ProfileId ?? "none"} killer={player.KillerId ?? "none"}"
                 + $" grounded={player.MovementContext?.IsGrounded} dangerZone={DangerZones.IsInside(player.Position)}"
                 + $" nearbyMesh={mesh} meshPoint={(mesh ? hit.position.ToString() : "none")}";
             var frames = new StackTrace(1, false).GetFrames();

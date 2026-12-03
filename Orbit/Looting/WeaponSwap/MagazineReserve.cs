@@ -92,7 +92,7 @@ internal static partial class MagazineReserve
         var looseStacks = new List<Ammo>();
         foreach (var item in WeaponScorer.Walk(rootSource))
         {
-            if (ReferenceEquals(item, candidate) || IsInside(item, candidate)) continue;
+            if (Orbit.Helpers.Same.Ref(item, candidate) || IsInside(item, candidate)) continue;
             if (item is Magazine magazine)
             {
                 // Magazines the game does not let a raid detach stay on their weapon.
@@ -246,14 +246,14 @@ internal static partial class MagazineReserve
             {
                 var from = moved.Parent?.Container?.ParentItem?.LocalizedName() ?? "?";
                 var backpack = Equipment(bot)?.GetSlot(EquipmentSlot.Backpack)?.ContainedItem as CompoundItem;
-                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, new[] { backpack }, RelocateOrder, true);
+                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, Il2Cpp.Compounds(new[] { backpack }), RelocateOrder, true);
                 if (!place.Succeeded) return null;
                 var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserveRoom({moved.LocalizedName()})", nick, ct);
                 return ok ? $"; made room by moving {movedName} from {from} to the backpack" : null;
             }
             case RoomKind.ReturnToCorpse:
             {
-                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, CorpseContainers(corpseRoot), RelocateOrder, true);
+                var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, Il2Cpp.Compounds(CorpseContainers(corpseRoot)), RelocateOrder, true);
                 if (!place.Succeeded) return null;
                 var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserveRoom({moved.LocalizedName()})", nick, ct);
                 return ok ? $"; made room by returning looted {movedName} to the corpse" : null;
@@ -288,7 +288,7 @@ internal static partial class MagazineReserve
                 Log.Warning($"MAG RESERVE.Throw({nick}): throwing {item.LocalizedName()} was refused");
                 return false;
             }
-            Singleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
+            OrbitSingleton<BotRoster>.Instance?.GetAgent(bot)?.LootHandler?.ReportInventoryProgress(ct);
             await Task.Delay(WeaponSwapper.PostTransactionSettleMs, ct);
             LootActorGuard.RequireOrbitOwned(bot, ct);
             return true;
@@ -345,7 +345,7 @@ internal static partial class MagazineReserve
             });
             foreach (var candidate in movable)
             {
-                var place = ItemManipulator.QuickFindAppropriatePlace(candidate, ic, new[] { backpack }, RelocateOrder, true);
+                var place = ItemManipulator.QuickFindAppropriatePlace(candidate, ic, Il2Cpp.Compounds(new[] { backpack }), RelocateOrder, true);
                 if (place.Succeeded) return new Room(RoomKind.MoveToBackpack, candidate);
             }
         }
@@ -362,7 +362,7 @@ internal static partial class MagazineReserve
         foreach (var candidate in droppable)
         {
             if (corpseContainers.Count > 0
-                && ItemManipulator.QuickFindAppropriatePlace(candidate, ic, corpseContainers, RelocateOrder, true).Succeeded)
+                && ItemManipulator.QuickFindAppropriatePlace(candidate, ic, Il2Cpp.Compounds(corpseContainers), RelocateOrder, true).Succeeded)
                 return new Room(RoomKind.ReturnToCorpse, candidate);
             if (allowGround) return new Room(RoomKind.DropOnGround, candidate);
         }
@@ -434,7 +434,7 @@ internal static partial class MagazineReserve
             var used = new bool[width, height];
             foreach (var child in grid.Items)
             {
-                if (child == null || ReferenceEquals(child, freed)) continue;
+                if (child == null || Orbit.Helpers.Same.Ref(child, freed)) continue;
                 // A neighbour whose place cannot be read makes the answer unknown: no.
                 if (child.Parent is not GridItemAddress address || address.LocationInGrid == null) return false;
                 var location = address.LocationInGrid;
@@ -623,7 +623,7 @@ internal static partial class MagazineReserve
     /// </summary>
     private static async Task<bool> UnloadStackAsync(BotOwner bot, InventoryController ic, Ammo stack, ItemManipulator.EMoveItemOrder order, string nick, CancellationToken ct)
     {
-        var place = ItemManipulator.QuickFindAppropriatePlace(stack, ic, new[] { Equipment(bot) }, order, true);
+        var place = ItemManipulator.QuickFindAppropriatePlace(stack, ic, Il2Cpp.Compounds(new[] { Equipment(bot) }), order, true);
         if (!place.Succeeded) return false;
         return await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagClean(unload {stack.LocalizedName()})", nick, ct);
     }
@@ -643,7 +643,7 @@ internal static partial class MagazineReserve
         if (!dormant) return await ThrowAsync(bot, ic, item, nick, ct);
         var containers = CorpseContainers(corpseRoot);
         if (containers.Count == 0) return false;
-        var place = ItemManipulator.QuickFindAppropriatePlace(item, ic, containers, RelocateOrder, true);
+        var place = ItemManipulator.QuickFindAppropriatePlace(item, ic, Il2Cpp.Compounds(containers), RelocateOrder, true);
         if (!place.Succeeded) return false;
         return await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagClean(return {item.LocalizedName()})", nick, ct);
     }
@@ -682,7 +682,7 @@ internal static partial class MagazineReserve
         {
             var parent = address.Container?.ParentItem;
             if (parent == null) return false;
-            if (ReferenceEquals(parent, ancestor)) return true;
+            if (Orbit.Helpers.Same.Ref(parent, ancestor)) return true;
             address = parent.CurrentAddress;
         }
         return false;

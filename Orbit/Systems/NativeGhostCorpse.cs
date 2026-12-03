@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -23,17 +24,17 @@ internal static class NativeGhostCorpse
     private static readonly Func<BotDeadBodyWork, bool> Looking = Reader<bool>("_lookInProgress");
     private static readonly Func<BotDeadBodyWork, float> NextCloseCheck = Reader<float>("_nextCheckClose");
     private static readonly Func<BotDeadBodyWork, bool> LastClose = Reader<bool>("_lastDesicion");
-    private static readonly Func<BotDeadBodyWork, Task> MoveTask = Reader<Task>("_moveItemTask");
+    private static readonly Func<BotDeadBodyWork, Il2CppSystem.Threading.Tasks.Task> MoveTask = Reader<Il2CppSystem.Threading.Tasks.Task>("_moveItemTask");
     private static readonly Func<BotDeadBodyWork, int> Index = Reader<int>("_curItemIndex");
-    private static readonly Func<BotDeadBodyWork, List<Item>> Items = Reader<List<Item>>("_itemsCache");
+    private static readonly Func<BotDeadBodyWork, Il2CppSystem.Collections.Generic.List<Item>> Items = Reader<Il2CppSystem.Collections.Generic.List<Item>>("_itemsCache");
     private static readonly Func<BotDeadBodyWork, int> State = StateReader();
-    private static readonly ConditionalWeakTable<BotDeadBodyWork, Transfer> Transfers = new();
-    private static readonly ConditionalWeakTable<BotDeadBodyWork, Report> Reports = new();
+    private static readonly Orbit.Helpers.GameTable<BotDeadBodyWork, Transfer> Transfers = new();
+    private static readonly Orbit.Helpers.GameTable<BotDeadBodyWork, Report> Reports = new();
 
     private sealed class Report { internal object Body; }
     private sealed class Transfer
     {
-        internal Task Task;
+        internal Il2CppSystem.Threading.Tasks.Task Task;
         internal Item Item;
         internal object Body;
         internal float Started;
@@ -51,10 +52,10 @@ internal static class NativeGhostCorpse
     {
         try
         {
-            var field = AccessTools.Field(typeof(BotDeadBodyWork), fieldName);
+            var field = GameField.Find(typeof(BotDeadBodyWork), fieldName);
             if (field == null) return null;
             var data = Expression.Parameter(typeof(BotDeadBodyWork), "data");
-            Expression value = Expression.Field(data, field);
+            Expression value = GameField.Access(data, field);
             if (member != null) value = Expression.PropertyOrField(value, member);
             if (!typeof(T).IsAssignableFrom(value.Type)) return null;
             return Expression.Lambda<Func<BotDeadBodyWork, T>>(Expression.Convert(value, typeof(T)), data).Compile();
@@ -66,15 +67,15 @@ internal static class NativeGhostCorpse
     {
         try
         {
-            var field = AccessTools.Field(typeof(BotDeadBodyWork), "_curLookState");
+            var field = GameField.Find(typeof(BotDeadBodyWork), "_curLookState");
             var names = new[] { "Initial", "LootWeapon", "CheckBackpack", "LootAllCalculations",
                 "LootAllItemsMoving", "DropBodyVest", "DropBodyBackpack", "Exit" };
-            if (field == null || !field.FieldType.IsEnum || Enum.GetValues(field.FieldType).Length != names.Length) return null;
+            if (field == null || !GameField.TypeOf(field).IsEnum || Enum.GetValues(GameField.TypeOf(field)).Length != names.Length) return null;
             for (var i = 0; i < names.Length; i++)
-                if (Enum.GetName(field.FieldType, i) != names[i]) return null;
+                if (Enum.GetName(GameField.TypeOf(field), i) != names[i]) return null;
             var data = Expression.Parameter(typeof(BotDeadBodyWork), "data");
             return Expression.Lambda<Func<BotDeadBodyWork, int>>(
-                Expression.Convert(Expression.Field(data, field), typeof(int)), data).Compile();
+                Expression.Convert(GameField.Access(data, field), typeof(int)), data).Compile();
         }
         catch { return null; }
     }
@@ -164,7 +165,7 @@ internal static class NativeGhostCorpse
         var data = bot?.DeadBodyWork;
         return Ready && data != null && NativeGhostSystem.RetainsNativeState(bot)
             && Transfers.TryGetValue(data, out var transfer) && transfer.Task != null
-            && transfer.Task == MoveTask(data) && ReferenceEquals(operation.Item, transfer.Item)
+            && transfer.Task == MoveTask(data) && Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)
             && transfer.Events.Contains(operation);
     }
 
@@ -182,7 +183,7 @@ internal static class NativeGhostCorpse
         if (State(data) != LootAllItemsMoving || items == null || index < 0 || index >= items.Count) return;
         var transfer = new Transfer { Task = task, Item = items[index], Body = Body(data), Started = Time.time };
         foreach (var operation in bot.GetPlayer.InventoryController.SelectEvents<ItemEventArgs>())
-            if (ReferenceEquals(operation.Item, transfer.Item)) transfer.Events.Add(operation);
+            if (Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)) transfer.Events.Add(operation);
         Transfers.Remove(data);
         Transfers.Add(data, transfer);
         Log.Debug($"NATIVE GHOST CORPSE: {bot.Profile.Nickname} storage transfer started; item={transfer.Item?.Id}");

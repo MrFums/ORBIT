@@ -5,7 +5,7 @@ using EFT;
 using Orbit.Core;
 using Orbit.Helpers;
 using Orbit.Navigation;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -25,6 +25,7 @@ public class OrbitInitPatch : ModulePatch
     public static void Postfix(BotsController __instance)
     {
         Log.Debug("Initializing ORBIT runtime");
+        OrbitTickPatch.Controller = __instance;
         BotHealingFixesCompat.Enable();
 
         // Re-fetch the server config before anything reads it this raid, so a Save in the server
@@ -39,8 +40,10 @@ public class OrbitInitPatch : ModulePatch
         var botRoster = new BotRoster();
         var orbit = new OrbitManager(__instance, botRoster);
 
-        Singleton<OrbitManager>.Create(orbit);
-        Singleton<BotRoster>.Create(botRoster);
+        OrbitSingleton<OrbitManager>.Create(orbit);
+        Orbit.Helpers.NativeShare.Audit("raid-start");
+        Orbit.Helpers.PatchHitLogger.Install("raid-start");
+        OrbitSingleton<BotRoster>.Create(botRoster);
     }
 }
 
@@ -50,24 +53,29 @@ public class OrbitInitPatch : ModulePatch
 /// method nulls the in-flight ActualPath inside BSG's own code, causing path jobs to be resubmitted
 /// needlessly when the brain layer gets deactivated mid-tick.
 /// </summary>
-public class OrbitTickPatch : ModulePatch
+// SPT 5.0: no longer a patch. AICoreController.Update is inlined into BotsController.Update on 1.3.5, and
+// BotsController.UpdateByUnity has no direct native caller (PatchCheck), so a postfix there may never fire.
+// OrbitRunner.Update (an injected MonoBehaviour, every frame) calls Tick with the controller BotsController.Init
+// handed over (OrbitInitPatch).
+public static class OrbitTickPatch
 {
-    protected override MethodBase GetTargetMethod()
-    {
-        return typeof(AICoreController).GetMethod(nameof(AICoreController.Update));
-    }
+    internal static BotsController Controller;
 
-    [PatchPostfix]
-    public static void Postfix(AICoreController __instance)
+    internal static void Tick()
     {
+        var controller = Controller;
+        if (controller == null) return;
+        AICoreController core;
+        try { core = controller.AICoreController; }
+        catch { Controller = null; return; } // destroyed with its world
         // _enable is BSG's IsActive flag — skip the tick when their controller hasn't enabled itself.
-        if (!__instance._enable)
+        if (core == null || !core._enable)
             return;
 
         // The singleton can be absent here: released at raid end while a queued AICoreController tick
         // still fires, or a raid where ORBIT never initialised (FIKA host/client timing). Skip instead
         // of NRE-ing every frame.
-        var orbit = Singleton<OrbitManager>.Instance;
+        var orbit = OrbitSingleton<OrbitManager>.Instance;
         if (orbit == null)
             return;
 
@@ -117,19 +125,24 @@ public class OrbitDisposePatch : ModulePatch
         // The singletons may already be gone — a raid where ORBIT never initialised, a double dispose,
         // or FIKA timing — so null-guard each release and swallow anything that still slips through.
         // A failed cleanup is harmless (the next raid re-creates the singletons); a thrown one is not.
+        Orbit.Helpers.PatchHitLogger.LogMissing("raid-end");
+        Orbit.Helpers.GameTables.ClearAll(); // SPT 5.0: pointer-keyed tables hold their game keys; empty them per raid
+        OrbitTickPatch.Controller = null;
+        Orbit.Patches.DoorCollisionCleanup.Clear();
+        AirdropReleasedPatch.Clear();
         try
         {
             Plugin.LogSource.LogInfo("Disposing ORBIT static + long-lived state");
 
-            var orbit = Singleton<OrbitManager>.Instance;
+            var orbit = OrbitSingleton<OrbitManager>.Instance;
             if (orbit != null)
             {
                 orbit.Dispose();
-                Singleton<OrbitManager>.Release(orbit);
+                OrbitSingleton<OrbitManager>.Release(orbit);
             }
 
-            var roster = Singleton<BotRoster>.Instance;
-            if (roster != null) Singleton<BotRoster>.Release(roster);
+            var roster = OrbitSingleton<BotRoster>.Instance;
+            if (roster != null) OrbitSingleton<BotRoster>.Release(roster);
 
             // Stale dormant profile ids would hide next-raid bots from the vision patch's point of view.
             Orbit.Systems.DormancySystem.ClearStatics();

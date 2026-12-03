@@ -21,7 +21,7 @@ internal sealed partial class BotExclusions
 
     private sealed class Identity : IEqualityComparer<BotOwner>
     {
-        public bool Equals(BotOwner a, BotOwner b) => ReferenceEquals(a, b);
+        public bool Equals(BotOwner a, BotOwner b) => Orbit.Helpers.Same.Ref(a, b);
         public int GetHashCode(BotOwner bot) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(bot);
     }
 
@@ -38,7 +38,7 @@ internal sealed partial class BotExclusions
 
     internal bool Contains(BotOwner bot)
         => !_disposed && Thread.CurrentThread.ManagedThreadId == _thread
-            && !ReferenceEquals(bot, null) && _entries.ContainsKey(bot);
+            && !Orbit.Helpers.Same.Ref(bot, null) && _entries.ContainsKey(bot);
 
     // Only the current eligible brain layer may reattach. Retain its callback while excluded,
     // including when the external mod opted out before the layer was constructed.
@@ -67,7 +67,7 @@ internal sealed partial class BotExclusions
     private Orbit.Entities.Agent OwnedAgent(BotOwner bot)
     {
         var agent = _roster.GetAgent(bot);
-        return agent != null && ReferenceEquals(agent.Bot, bot) ? agent : null;
+        return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) ? agent : null;
     }
 
     internal bool Request(BotOwner bot, string source)
@@ -158,7 +158,7 @@ internal sealed partial class BotExclusions
                 entry.Restoring = true;
                 if (_restorers.TryGetValue(bot, out var restore)) restore();
                 if (!entry.EnableRequested || _disposed || !_entries.TryGetValue(bot, out var current)
-                    || !ReferenceEquals(current, entry)) continue;
+                    || !Orbit.Helpers.Same.Ref(current, entry)) continue;
                 _entries.Remove(bot);
                 Log.Info($"BOT EXCLUSION: enabled bot={bot.ProfileId} policy=normal");
             }
@@ -187,7 +187,7 @@ internal sealed partial class BotExclusions
 
     internal void Forget(BotOwner bot)
     {
-        if (ReferenceEquals(bot, null)) return;
+        if (Orbit.Helpers.Same.Ref(bot, null)) return;
         _entries.Remove(bot);
         _restorers.Remove(bot);
         _sleepRestrictions.Remove(bot);

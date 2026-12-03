@@ -4,7 +4,7 @@ using System.Reflection;
 using Comfort.Common;
 using HarmonyLib;
 using Orbit.Core;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -35,7 +35,7 @@ public class GhostSpawnSainContactPatch : ModulePatch
     public static bool Prefix(object __instance, object value)
     {
         if (value == null || _currentEnemy(__instance) != null) return true;
-        return Singleton<OrbitManager>.Instance?.DormancySystem
+        return OrbitSingleton<OrbitManager>.Instance?.DormancySystem
             .DeferSpawnContact(_enemyInfo(value), source: "sain-goal") != true;
     }
 }

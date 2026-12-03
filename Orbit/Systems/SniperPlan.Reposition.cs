@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System.Collections.Generic;
 using EFT;
 using Orbit.Entities;
@@ -151,7 +152,7 @@ internal sealed partial class SniperPlan
         { ReportSurvey("reposition", _shiftCandidate, "post shift path unavailable", sample, nav.position); return false; }
         if (_path.status != NavMeshPathStatus.PathComplete)
         { ReportSurvey("reposition", _shiftCandidate, "post shift path incomplete", sample, nav.position); return false; }
-        if (!SafePostShiftPath(_shiftCorners, _path.GetCornersNonAlloc(_shiftCorners), nav.position))
+        if (!SafePostShiftPath(_shiftCorners, NavMeshCompat.GetCornersNonAlloc(_path, _shiftCorners), nav.position))
         { ReportSurvey("reposition", _shiftCandidate, "unsafe local route", sample, nav.position); return false; }
         _shiftViews.Clear();
         _shiftPose = .5f;

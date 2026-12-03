@@ -16,25 +16,57 @@ public partial class OrbitLootHandler
 
     internal bool HasLiveOwner => !_retired && LootActorGuard.IsCurrent(_bot, _player);
 
+    // SPT 5.0: GameObject.GetComponents<OrbitLootHandler>() (native generic over an injected type) crashed the game
+    // with an access violation. ORBIT tracks its own components per GameObject instead.
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.List<OrbitLootHandler>> ByObject = new();
+
+    /// <summary>The live, unretired handler on this GameObject, if any (replaces GetComponent&lt;OrbitLootHandler&gt;).</summary>
+    internal static OrbitLootHandler On(GameObject go)
+    {
+        if (go == null || !ByObject.TryGetValue(go.Pointer, out var list)) return null;
+        foreach (var h in list)
+            if (h != null && !h._retired) return h;
+        return null;
+    }
+
     internal static OrbitLootHandler ForBot(BotOwner bot)
     {
         var player = bot.GetPlayer;
         var go = player.gameObject;
-        foreach (var existing in go.GetComponents<OrbitLootHandler>())
+        if (ByObject.TryGetValue(go.Pointer, out var list))
         {
-            if (!existing._retired && ReferenceEquals(existing._bot, bot)
-                && ReferenceEquals(existing._player, player)) return existing;
-            if (!existing._retired)
-                Log.Debug($"OrbitLootHandler.Lifecycle({existing.Nick}): discarded handler from previous spawn");
-            existing.Retire();
-            Destroy(existing);
+            foreach (var existing in list.ToArray())
+            {
+                if (existing == null) { list.Remove(existing); continue; } // destroyed (Unity null)
+                if (!existing._retired && Orbit.Helpers.Same.Ref(existing._bot, bot)
+                    && Orbit.Helpers.Same.Ref(existing._player, player)) return existing;
+                if (!existing._retired)
+                    Log.Debug($"OrbitLootHandler.Lifecycle({existing.Nick}): discarded handler from previous spawn");
+                existing.Retire();
+                list.Remove(existing);
+                Destroy(existing);
+            }
         }
-        var handler = go.AddComponent<OrbitLootHandler>();
+        // Non-generic AddComponent: the native generic instantiation over an injected type is what crashed GetComponents.
+        var handler = go.AddComponent(Il2CppInterop.Runtime.Il2CppType.Of<OrbitLootHandler>()).TryCast<OrbitLootHandler>();
+        if (handler == null) throw new InvalidOperationException("OrbitLootHandler could not be added");
+        handler._gameObjectPointer = go.Pointer;
+        if (!ByObject.TryGetValue(go.Pointer, out list)) ByObject[go.Pointer] = list = new();
+        list.Add(handler);
         handler.Init(bot);
         // Player.Create registers its Player component here too. ReturnToPool must remove our
         // component with that spawn, even if ORBIT receives no bot-removal event.
         go.GetComponent<PlayerPoolObject>()?.RegisteredComponentsToClean.Add(handler);
         return handler;
+    }
+
+    private IntPtr _gameObjectPointer;
+
+    private void Untrack()
+    {
+        if (_gameObjectPointer == IntPtr.Zero || !ByObject.TryGetValue(_gameObjectPointer, out var list)) return;
+        list.Remove(this);
+        if (list.Count == 0) ByObject.Remove(_gameObjectPointer);
     }
 
     internal void Retire()
@@ -49,7 +81,7 @@ public partial class OrbitLootHandler
     }
 
     // Do not cancel in OnDisable: Ghost keeps inventory-only looting on an inactive body.
-    private void OnDestroy() => Retire();
+    private void OnDestroy() { Retire(); Untrack(); }
 
     private bool OwnsSession(CancellationToken ct) => _cts != null && ct == _cts.Token;
 

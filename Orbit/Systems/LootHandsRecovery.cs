@@ -47,7 +47,7 @@ internal static class LootHandsRecovery
             {
                 if (bot.ShootData?.Shooting == true || firearm.IsInReloadOperation() || firearm.Item.IsUnderBarrelDeviceActive) return;
                 foreach (var slot in Slots)
-                    if (ReferenceEquals(player.Inventory.Equipment.GetSlot(slot)?.ContainedItem, firearm.Item))
+                    if (Orbit.Helpers.Same.Ref(player.Inventory.Equipment.GetSlot(slot)?.ContainedItem, firearm.Item))
                     {
                         // A combat-selected pistol/secondary is just as valid as the primary.
                         selector.UpdateWeaponsList();

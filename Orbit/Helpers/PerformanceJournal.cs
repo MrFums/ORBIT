@@ -3,7 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using UnityEngine;
 
 namespace Orbit.Helpers;
@@ -41,31 +42,29 @@ internal static class PerformanceJournal
         public bool UpdateMatched;
         public double? OrbitUpdateMs, ExternalActivationMs, DiagnosticBookkeepingMs, UnattributedMs;
         // Only attach the breakdown when diagnostics themselves exceed the frame budget.
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticBeginMs;
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticCaptureMs;
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public double? DiagnosticJournalTickMs;
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticBeginMs;
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticCaptureMs;
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? DiagnosticJournalTickMs;
         // Reuse raw counters on the game thread; JSON expansion happens only in the writer.
-        [JsonProperty("Phases"), JsonConverter(typeof(PhaseTimingsConverter))]
+        [JsonInclude, JsonPropertyName("Phases"), JsonConverter(typeof(PhaseTimingsConverter))]
         internal readonly Timing[] Timings = new Timing[(int)TransitionPhase.Count];
         internal PhaseWork[] Phases => Snapshot(Timings);
     }
-    private sealed class PhaseTimingsConverter : JsonConverter
+    // SPT 5.0 port: System.Text.Json converter (was Newtonsoft); write-only, as before.
+    private sealed class PhaseTimingsConverter : JsonConverter<Timing[]>
     {
-        public override bool CanRead => false;
-        public override bool CanConvert(Type type) => type == typeof(Timing[]);
-        public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer)
+        public override Timing[] Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
             => throw new NotSupportedException();
-        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        public override void Write(Utf8JsonWriter writer, Timing[] timings, JsonSerializerOptions options)
         {
             writer.WriteStartArray();
-            var timings = (Timing[])value;
             for (var i = 0; i < timings.Length; i++)
             {
                 if (timings[i].Calls == 0) continue;
                 writer.WriteStartObject();
-                writer.WritePropertyName("Phase"); writer.WriteValue(PhaseNames[i]);
-                writer.WritePropertyName("Calls"); writer.WriteValue(timings[i].Calls);
-                writer.WritePropertyName("TotalMs"); writer.WriteValue(Milliseconds(timings[i].Ticks));
+                writer.WriteString("Phase", PhaseNames[i]);
+                writer.WriteNumber("Calls", timings[i].Calls);
+                writer.WriteNumber("TotalMs", Milliseconds(timings[i].Ticks));
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -80,7 +79,7 @@ internal static class PerformanceJournal
         public double? DurationMs;
         public PhaseWork[] Phases;
         public int? AwakeBots, GhostBots, AwakeWithinWakeDistance;
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public GhostDeathTrace.Death DeathDetails;
     }
     private static readonly FrameWork[] Frames = { new(), new(), new(), new() };
@@ -348,9 +347,8 @@ internal static class PerformanceJournal
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 using (var stream = File.AppendText(path))
-                using (var json = new JsonTextWriter(stream))
                 {
-                    JsonSerializer.CreateDefault().Serialize(json, packet);
+                    stream.Write(OrbitJson.Serialize(packet));
                     stream.WriteLine();
                 }
                 var result = "PERF JOURNAL saved: " + path + (final ? " (final)" : "");

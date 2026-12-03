@@ -899,7 +899,7 @@ public partial class DormancySystem
     private static bool IsMemberBot(Squad squad, BotOwner owner)
     {
         for (var i = 0; i < squad.Members.Count; i++)
-            if (ReferenceEquals(squad.Members[i].Bot, owner)) return true;
+            if (Orbit.Helpers.Same.Ref(squad.Members[i].Bot, owner)) return true;
         return false;
     }
 
@@ -1092,7 +1092,7 @@ public partial class DormancySystem
                 bot.gameObject.SetActive(true);
             if (agent.LootHandler != null) agent.LootHandler.NeedsAwakeInventory = false;
             wakePose.RestoreIfMoved("body activation");
-            bot.PatrollingData.Unpause();
+            UnpausePatrol(bot);
             wakePose.RestoreIfMoved("patrol resume");
             bot.PostActivate();
             wakePose.RestoreIfMoved("post activation");
@@ -1207,7 +1207,7 @@ public partial class DormancySystem
                 if (mainCamera != null)
                 {
                     var opticManager = cameraManager.OpticCameraManager;
-                    var scoped = opticManager != null && opticManager.IsAnyOpticCameraRendering;
+                    var scoped = opticManager != null && opticManager.CurrentOpticSight != null /* 4.1 IsAnyOpticCameraRendering */;
                     if (OrbitScopeViews.TryReadLocal(_gameWorld.MainPlayer, out var pipView))
                     {
                         // Do not cache PiP's zoomed main-camera FOV as an unscoped reference.
@@ -1455,11 +1455,11 @@ public partial class DormancySystem
             var groupA = botA.BotsGroup;
             var groupB = botB.BotsGroup;
             if (groupA == null || groupB == null) return !(a.IsSavage && b.IsSavage);
-            if (ReferenceEquals(groupA, groupB)) return false;
+            if (Orbit.Helpers.Same.Ref(groupA, groupB)) return false;
             // IPlayer handles come from the game world's bridge: upcasting Player to IPlayer here would drag
             // the voice-chat assembly (Player implements IDissonancePlayer) into ORBIT's compile references.
-            var playerA = _gameWorld.GetAlivePlayerBridgeByProfileID(botA.ProfileId)?.iPlayer;
-            var playerB = _gameWorld.GetAlivePlayerBridgeByProfileID(botB.ProfileId)?.iPlayer;
+            var playerA = Il2Cpp.AliveBridge(_gameWorld, botA.ProfileId)?.iPlayer;
+            var playerB = Il2Cpp.AliveBridge(_gameWorld, botB.ProfileId)?.iPlayer;
             if (playerA == null || playerB == null) return !(a.IsSavage && b.IsSavage);
             if (groupA.IsEnemy(playerB) || groupB.IsEnemy(playerA))
             {
@@ -1471,8 +1471,13 @@ public partial class DormancySystem
 
             var key = string.CompareOrdinal(a.Key, b.Key) < 0 ? a.Key + "|" + b.Key : b.Key + "|" + a.Key;
             if (_hostilityCache.TryGetValue(key, out var cached)) return cached;
-            var aHatesB = groupA.IsPlayerEnemy(playerB);
-            var bHatesA = groupB.IsPlayerEnemy(playerA);
+            // SPT 5.0: the group's hostility system judges every player and keeps the verdict; read it. A
+            // pair it has not judged yet keeps the old side rule and is asked again next time (not cached).
+            var aJudged = Il2Cpp.GroupHostile(groupA, playerB);
+            var bJudged = Il2Cpp.GroupHostile(groupB, playerA);
+            if (aJudged == null && bJudged == null) return !(a.IsSavage && b.IsSavage);
+            var aHatesB = aJudged == true;
+            var bHatesA = bJudged == true;
             var hostile = aHatesB || bHatesA;
             _hostilityCache[key] = hostile;
 
@@ -1664,7 +1669,7 @@ public partial class DormancySystem
                 {
                     foreach (var sight in weapon.GetItemComponentsInChildren<SightComponent>(false))
                     {
-                        if (sight.Item?.Template?.ParentId?.ToString() != SpecialScopeParentId) continue;
+                        if (sight.Item?.Template?.ParentId is not { HasValue: true } parent || parent.Value.ToString() != SpecialScopeParentId) continue;
                         has = true;
                         break;
                     }
@@ -2297,7 +2302,7 @@ public partial class DormancySystem
     {
         try
         {
-            return profileId == null ? null : _gameWorld.GetAlivePlayerBridgeByProfileID(profileId)?.WeaponSoundPlayer;
+            return profileId == null ? null : Il2Cpp.AliveBridge(_gameWorld, profileId)?.WeaponSoundPlayer;
         }
         catch
         {
@@ -2313,10 +2318,10 @@ public partial class DormancySystem
     /// silenced body and stay authentically quiet.</summary>
     private static SoundBank PickGhostBank(WeaponSoundPlayer sound)
     {
+        // SPT 5.0 port: 1.3.5's WeaponSoundPlayer has no Tail/TailSilenced banks.
         return sound.IsSilenced
-            ? (sound.BodySilenced != null ? sound.BodySilenced
-                : sound.Body != null ? sound.Body : sound.TailSilenced)
-            : (sound.Body != null ? sound.Body : sound.Tail);
+            ? (sound.BodySilenced != null ? sound.BodySilenced : sound.Body)
+            : sound.Body;
     }
 
     /// <summary>Debug-level description of one side of a ghost fight: who fires what, through which
@@ -2510,7 +2515,7 @@ public partial class DormancySystem
             };
             if (killer != null)
             {
-                try { damageInfo.Player = _gameWorld.GetAlivePlayerBridgeByProfileID(killer.ProfileId); }
+                try { damageInfo.Player = Il2Cpp.AliveBridge(_gameWorld, killer.ProfileId); }
                 catch { }
                 // Killfeed cosmetics: name the killer's in-hands weapon when there is one.
                 try { damageInfo.Weapon = killer.HandsController?.Item; }
@@ -2556,7 +2561,7 @@ public partial class DormancySystem
                 UnthrottleBrain(bot);
                 using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                     bot.gameObject.SetActive(true);
-                bot.PatrollingData.Unpause();
+                UnpausePatrol(bot);
                 bot.PostActivate();
             }
             Log.Info($"GHOST SKIRMISH: {victim} killed in action by {killer?.Profile?.Nickname ?? "?"}");
@@ -2588,7 +2593,7 @@ public partial class DormancySystem
             {
                 using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                     victim.gameObject.SetActive(true);
-                if (!native) victim.PatrollingData.Unpause();
+                if (!native) UnpausePatrol(victim);
                 victim.PostActivate();
                 if (native) NativeGhostSystem.ResyncAfterWake(victim);
             }
@@ -2891,7 +2896,7 @@ public partial class DormancySystem
             using (TransitionPerformance.Measure(TransitionPhase.WakeBody))
                 bot.gameObject.SetActive(true);
             wakePose.RestoreIfMoved("native body activation");
-            if (!native) bot.PatrollingData.Unpause();
+            if (!native) UnpausePatrol(bot);
             wakePose.RestoreIfMoved("native patrol resume");
             bot.PostActivate();
             wakePose.RestoreIfMoved("native post activation");

@@ -3,7 +3,7 @@ using Comfort.Common;
 using EFT;
 using HarmonyLib;
 using Orbit.Core;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -11,15 +11,15 @@ internal static class BypassGate
 {
     internal static bool IsManaged(BotOwner bot, BaseBrain brain)
     {
-        if (bot == null || brain == null || !ReferenceEquals(brain, bot.Brain?.BaseBrain)) return false;
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(bot);
-        return agent != null && ReferenceEquals(agent.Bot, bot) && ReferenceEquals(agent.ManagedBrain, brain)
+        if (bot == null || brain == null || !Orbit.Helpers.Same.Ref(brain, bot.Brain?.BaseBrain)) return false;
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(bot);
+        return agent != null && Orbit.Helpers.Same.Ref(agent.Bot, bot) && Orbit.Helpers.Same.Ref(agent.ManagedBrain, brain)
             && !Api.OrbitBotControl.IsBotExcluded(bot);
     }
 
     public static bool ShouldBypassForOrbitBot(BaseLogicLayerSimple layer)
     {
-        var roster = Singleton<BotRoster>.Instance;
+        var roster = OrbitSingleton<BotRoster>.Instance;
         return roster != null && roster.IsOrbitActive(layer._owner);
     }
 }

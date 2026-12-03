@@ -8,7 +8,7 @@ using HarmonyLib;
 using Orbit.Core;
 using Orbit.Helpers;
 using Orbit.Navigation;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -33,12 +33,12 @@ public class CorpseRegistrationPatch : ModulePatch
         using var timing = GhostDeathDiagnostics.Measure(TransitionPhase.GhostCorpseRegistration);
         if (__result == null)
         {
-            RememberBossKillWithoutBody(Singleton<OrbitManager>.Instance, __instance);
+            RememberBossKillWithoutBody(OrbitSingleton<OrbitManager>.Instance, __instance);
             Log.Debug($"CorpseRegistration: NULL __result for {__instance?.Profile?.Info?.Nickname ?? "?"} — no waypoint created");
             return;
         }
 
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         if (manager?.WaypointSystem == null)
         {
             Log.Debug($"CorpseRegistration: OrbitManager / WaypointSystem null for {__instance?.Profile?.Info?.Nickname ?? "?"} — no waypoint created");
@@ -100,9 +100,8 @@ public class CorpseRegistrationPatch : ModulePatch
 
             // Attribute the kill to an ORBIT squad if possible. The victim's LastAggressor is set by BSG's
             // damage pipeline just before CreateCorpse fires, so by the time this postfix runs it points at
-            // whoever landed the killing blow. The field is internal — Traverse keeps us from hand-rolling
-            // the reflection.
-            var aggressor = Traverse.Create(__instance).Field("LastAggressor").GetValue<IPlayer>();
+            // whoever landed the killing blow. SPT 5.0: LastAggressor is a public typed property.
+            var aggressor = __instance.LastAggressor;
             if (aggressor == null)
             {
                 Log.Debug($"CorpseRegistration: {loc} has no LastAggressor on victim {victimName} — registered but no killer squad credited");
@@ -162,7 +161,7 @@ public class CorpseRegistrationPatch : ModulePatch
         if (manager?.WaypointSystem == null || victim == null) return;
         try
         {
-            var aggressor = Traverse.Create(victim).Field("LastAggressor").GetValue<IPlayer>();
+            var aggressor = victim.LastAggressor;
             if (string.IsNullOrEmpty(aggressor?.ProfileId)) return;
             var agents = manager.AgentData.Entities.Values;
             for (var i = 0; i < agents.Count; i++)

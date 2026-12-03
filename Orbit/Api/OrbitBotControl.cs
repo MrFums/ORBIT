@@ -15,7 +15,7 @@ public static class OrbitBotControl
     /// The exclusion belongs to this BotOwner instance, never to all bots of its type or squad.
     /// </summary>
     public static bool ExcludeBot(BotOwner bot, string source = "external-mod")
-        => Singleton<OrbitManager>.Instance?.BotExclusions.Request(bot, source) == true;
+        => OrbitSingleton<OrbitManager>.Instance?.BotExclusions.Request(bot, source) == true;
 
     /// <summary>
     /// Remove this bot's API exclusion on the next ORBIT tick, after any pending safe wake/cleanup.
@@ -24,11 +24,11 @@ public static class OrbitBotControl
     /// Normal role, combat and Ghost settings still apply. Does not revive or respawn a bot.
     /// </summary>
     public static bool EnableBot(BotOwner bot, string source = "external-mod")
-        => Singleton<OrbitManager>.Instance?.BotExclusions.Enable(bot, source) == true;
+        => OrbitSingleton<OrbitManager>.Instance?.BotExclusions.Enable(bot, source) == true;
 
     /// <summary>Unity-thread query. True also while a safe wake is pending.</summary>
     public static bool IsBotExcluded(BotOwner bot)
-        => Singleton<OrbitManager>.Instance?.BotExclusions.Contains(bot) == true;
+        => OrbitSingleton<OrbitManager>.Instance?.BotExclusions.Contains(bot) == true;
 
     /// <summary>
     /// Allow or prevent Ghost sleep without changing ORBIT control, objectives or role eligibility.
@@ -38,10 +38,10 @@ public static class OrbitBotControl
     /// True means accepted, not that physical activation has already completed.
     /// </summary>
     public static bool SetBotSleepAllowed(BotOwner bot, bool allowed, string source = "external-mod")
-        => Singleton<OrbitManager>.Instance?.BotExclusions.SetSleepAllowed(bot, allowed, source) == true;
+        => OrbitSingleton<OrbitManager>.Instance?.BotExclusions.SetSleepAllowed(bot, allowed, source) == true;
 
     /// <summary>Unity-thread query: sleep is blocked by the API (sleep restriction or full exclusion).
     /// False means normal Ghost eligibility applies, not that the bot is necessarily sleeping.</summary>
     public static bool IsBotSleepBlocked(BotOwner bot)
-        => Singleton<OrbitManager>.Instance?.BotExclusions.BlocksSleep(bot) == true;
+        => OrbitSingleton<OrbitManager>.Instance?.BotExclusions.BlocksSleep(bot) == true;
 }

@@ -15,7 +15,7 @@ internal static class ExfilArrival
         public bool HasBounds;
     }
 
-    private static readonly ConditionalWeakTable<ExfiltrationPoint, Trigger> Triggers = new();
+    private static readonly Orbit.Helpers.GameTable<ExfiltrationPoint, Trigger> Triggers = new();
 
     internal const string WoodsBunkerKey = "591afe0186f77431bd616a11";
     internal static bool RequiresOpenGate(ExfiltrationPoint exit) =>

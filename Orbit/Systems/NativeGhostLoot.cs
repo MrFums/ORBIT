@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
@@ -22,7 +23,7 @@ internal static class NativeGhostLoot
     private static readonly Func<PatrolLootPointsData, int> Index = Reader<int>("_moveItemIndex");
     private static readonly Func<PatrolLootPointsData, List<Item>> Equipment = Reader<List<Item>>("_allItemsToLootCache");
     private static readonly Func<PatrolLootPointsData, List<Item>> Storage = Reader<List<Item>>("_notEquipableItemsToLoot");
-    private static readonly ConditionalWeakTable<PatrolLootPointsData, Transfer> Transfers = new();
+    private static readonly Orbit.Helpers.GameTable<PatrolLootPointsData, Transfer> Transfers = new();
 
     private sealed class Transfer
     {
@@ -40,11 +41,13 @@ internal static class NativeGhostLoot
     {
         try
         {
-            var field = AccessTools.Field(typeof(PatrolLootPointsData), name);
-            if (field == null || !typeof(T).IsAssignableFrom(field.FieldType)) return null;
+            // SPT 5.0: 1.3.5 rewrote native looting (no _lootState/_lootingNow/_moveItemTask), so these stay null,
+            // Ready is false and a natively looting bot keeps the awake path ("native-loot-contract").
+            var field = GameField.Find(typeof(PatrolLootPointsData), name);
+            if (field == null || !typeof(T).IsAssignableFrom(GameField.TypeOf(field))) return null;
             var data = Expression.Parameter(typeof(PatrolLootPointsData), "data");
             return Expression.Lambda<Func<PatrolLootPointsData, T>>(
-                Expression.Convert(Expression.Field(data, field), typeof(T)), data).Compile();
+                Expression.Convert(GameField.Access(data, field), typeof(T)), data).Compile();
         }
         catch { return null; }
     }
@@ -53,14 +56,14 @@ internal static class NativeGhostLoot
     {
         try
         {
-            var field = AccessTools.Field(typeof(PatrolLootPointsData), "_lootState");
-            if (field == null || !field.FieldType.IsEnum
-                || Enum.GetName(field.FieldType, 0) != "AssembleAllItemsToLoot"
-                || Enum.GetName(field.FieldType, EquipItems) != "EquipItems"
-                || Enum.GetName(field.FieldType, LootItems) != "LootItems") return null;
+            var field = GameField.Find(typeof(PatrolLootPointsData), "_lootState");
+            if (field == null || !GameField.TypeOf(field).IsEnum
+                || Enum.GetName(GameField.TypeOf(field), 0) != "AssembleAllItemsToLoot"
+                || Enum.GetName(GameField.TypeOf(field), EquipItems) != "EquipItems"
+                || Enum.GetName(GameField.TypeOf(field), LootItems) != "LootItems") return null;
             var data = Expression.Parameter(typeof(PatrolLootPointsData), "data");
             return Expression.Lambda<Func<PatrolLootPointsData, int>>(
-                Expression.Convert(Expression.Field(data, field), typeof(int)), data).Compile();
+                Expression.Convert(GameField.Access(data, field), typeof(int)), data).Compile();
         }
         catch { return null; }
     }
@@ -107,7 +110,8 @@ internal static class NativeGhostLoot
         if (index >= items.Count) return null;
         var item = items[index];
         if (item == null) return "native-loot-item-missing";
-        return inventory.FindEquipmentSlotToReplaceWithBetterItem(item, true, out _) != null
+        // 1.3.5 added the loot source, canEquipPistol and the player id (4.1: item, withoutPrimaryWeaponSlot: true).
+        return inventory.FindEquipmentSlotToReplaceWithBetterItem(EBotLootSource.LootPointContainer, item, false, true, bot.GetPlayer.PlayerId, out _) is { Succeeded: true } slot && slot.Value != null
             ? "native-loot-equipment" : null;
     }
 
@@ -116,7 +120,7 @@ internal static class NativeGhostLoot
         var data = bot?.PatrollingData?.LootData;
         return data != null && Ready && NativeGhostSystem.RetainsNativeState(bot)
             && Transfers.TryGetValue(data, out var transfer) && transfer.Task == MoveTask(data)
-            && transfer.Task != null && ReferenceEquals(operation.Item, transfer.Item)
+            && transfer.Task != null && Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)
             && transfer.Events.Contains(operation);
     }
 
@@ -147,7 +151,7 @@ internal static class NativeGhostLoot
         Transfers.Remove(data);
         var transfer = new Transfer { Task = task, Item = items[index], Point = data.CachedLootPoint, Started = Time.time };
         foreach (var operation in bot.GetPlayer.InventoryController.SelectEvents<ItemEventArgs>())
-            if (ReferenceEquals(operation.Item, transfer.Item)) transfer.Events.Add(operation);
+            if (Orbit.Helpers.Same.Ref(operation.Item, transfer.Item)) transfer.Events.Add(operation);
         Transfers.Add(data, transfer);
         Log.Debug($"NATIVE GHOST LOOT: {bot.Profile.Nickname} storage transfer started; item={transfer.Item?.Id}");
     }

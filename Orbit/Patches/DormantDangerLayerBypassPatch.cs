@@ -1,7 +1,7 @@
 using System.Reflection;
 using HarmonyLib;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -45,6 +45,8 @@ public class DormantAvoidDangerBypassPatch : ModulePatch
 }
 
 /// <summary>Same gate for the Boar variant of the layer (Kaban's guards run their own copy).</summary>
+// SPT 5.0: not registered. On 1.3.5 BoarAvoidDangerLayer inherits ShallUseNow from AvoidDangerLayer, so the base
+// patch already gates it and HarmonyX refuses a method reached through the subclass (PatchCheck: INHERITED).
 public class DormantBoarAvoidDangerBypassPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()

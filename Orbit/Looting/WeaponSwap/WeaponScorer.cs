@@ -212,7 +212,7 @@ public static class WeaponScorer
                 if (compound.Slots != null)
                     foreach (var slot in compound.Slots)
                     {
-                        if (slot?.ContainedItem == null || ReferenceEquals(slot.ContainedItem, protectedBelt)) continue;
+                        if (slot?.ContainedItem == null || Orbit.Helpers.Same.Ref(slot.ContainedItem, protectedBelt)) continue;
                         if (IsSecuredContainerSlot(slot)) continue;
                         stack.Push(slot.ContainedItem);
                     }

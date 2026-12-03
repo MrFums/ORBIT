@@ -2,7 +2,7 @@ using System.Reflection;
 using EFT;
 using HarmonyLib;
 using Orbit.Systems;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace Orbit.Patches;
 
@@ -18,7 +18,6 @@ namespace Orbit.Patches;
 /// </summary>
 public class DormantGroundCollisionPatch : ModulePatch
 {
-    private static AccessTools.FieldRef<MovementContext, Player> _playerField;
     private static bool _playerFieldFailed;
 
     protected override MethodBase GetTargetMethod()
@@ -30,8 +29,7 @@ public class DormantGroundCollisionPatch : ModulePatch
         if (_playerFieldFailed) return true;
         try
         {
-            _playerField ??= AccessTools.FieldRefAccess<MovementContext, Player>("_player");
-            var player = _playerField(__instance);
+            var player = __instance._player; // SPT 5.0: an interop property
             return player == null || !DormancySystem.IsDormantProfile(player.ProfileId);
         }
         catch

@@ -1,6 +1,8 @@
+using Orbit.Helpers;
 using System.IO;
 using System.Reflection;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Orbit.Config;
 
@@ -25,10 +27,10 @@ public class ConfigBundle<T> where T : class
             {
                 Directory.CreateDirectory(parent.FullName);
             }
-            File.WriteAllText(_filePath, JsonConvert.SerializeObject(defaultValue, Formatting.Indented));
+            File.WriteAllText(_filePath, OrbitJson.Serialize(defaultValue, indented: true));
         }
 
-        Value = JsonConvert.DeserializeObject<T>(File.ReadAllText(_filePath));
+        Value = OrbitJson.Deserialize<T>(File.ReadAllText(_filePath));
     }
 
     public T Value { get; private set; }
@@ -45,6 +47,6 @@ public class ConfigBundle<T> where T : class
 
     public void Reload()
     {
-        Value = _override ?? JsonConvert.DeserializeObject<T>(File.ReadAllText(_filePath));
+        Value = _override ?? OrbitJson.Deserialize<T>(File.ReadAllText(_filePath));
     }
 }

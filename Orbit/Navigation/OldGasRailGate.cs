@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT.Interactive;
 using Orbit.Helpers;
 using UnityEngine;
@@ -17,8 +18,9 @@ internal sealed class OldGasRailGate
         | LayersMaskController.LowPolyColliderLayerMask | LayersMaskController.PlayerStaticDoorMask
         | (1 << LayersMaskController.DoorLayer);
     private readonly NavMeshPath _testPath = new();
-    private readonly Collider[] _overlaps = new Collider[12];
-    private readonly RaycastHit[] _hits = new RaycastHit[12];
+    // SPT 5.0: a managed array passed to a Physics NonAlloc call is copied, and the copy is what gets filled.
+    private readonly Il2CppReferenceArray<Collider> _overlaps = new(12);
+    private readonly Il2CppStructArray<RaycastHit> _hits = new(12);
     internal readonly Door Door;
     private NavMeshLinkInstance _link;
     private Vector3 _west, _east;
@@ -45,7 +47,7 @@ internal sealed class OldGasRailGate
         bool coolingDown = now < _retryAfter;
         if (coolingDown && !Open) return;
         if (_deadline > 0 && now >= _deadline && !Open) { Refused(now); return; }
-        if (_available && (_link.valid || !NavMesh.Raycast(_west, _east, out _, NavMesh.AllAreas))
+        if (_available && (_link.valid || !NavMeshCompat.Raycast(_west, _east, out _, NavMesh.AllAreas))
             && Survey(_west, _east, out _leafInPassage))
         {
             if (Open && !_leafInPassage) ClearOpening();
@@ -59,7 +61,7 @@ internal sealed class OldGasRailGate
         {
             if (!Anchor(-reach, out var west) || !Anchor(reach, out var east)
                 || !Survey(west, east, out _leafInPassage) || (coolingDown && _leafInPassage)) continue;
-            if (NavMesh.Raycast(west, east, out _, NavMesh.AllAreas))
+            if (NavMeshCompat.Raycast(west, east, out _, NavMesh.AllAreas))
             {
                 _link = NavMesh.AddLink(new NavMeshLinkData
                 {

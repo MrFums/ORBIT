@@ -34,8 +34,8 @@ public partial class WaypointSystem
         }
 
         internal bool Valid => Time.time - _started < 3f && Member.Bot != null && !Member.Bot.IsDead
-            && ReferenceEquals(Member.Squad, Squad) && ReferenceEquals(Anchor, Squad.Objective.Location)
-            && ReferenceEquals(Previous, Member.Objective.Location) && _mainState == MainSignature(Squad)
+            && Orbit.Helpers.Same.Ref(Member.Squad, Squad) && Orbit.Helpers.Same.Ref(Anchor, Squad.Objective.Location)
+            && Orbit.Helpers.Same.Ref(Previous, Member.Objective.Location) && _mainState == MainSignature(Squad)
             && _extract == Squad.ExtractRequested && _soloExtract == Member.SoloExtractRequested
             && (Member.Position - Origin).sqrMagnitude < 25f;
 
@@ -73,7 +73,7 @@ public partial class WaypointSystem
     {
         pending = false;
         var squad = member.Squad;
-        if (squad?.ExtractRequested == true && ReferenceEquals(pick, squad.Objective.Location)
+        if (squad?.ExtractRequested == true && Orbit.Helpers.Same.Ref(pick, squad.Objective.Location)
             && WoodsBunkerAccess.Applies(pick) && WoodsBunkerAccess.Accepted(squad, null))
         {
             CancelMemberAccess(member);
@@ -100,7 +100,7 @@ public partial class WaypointSystem
             return false;
         }
         if (_memberAccess.TryGetValue(member, out var search)
-            && (!search.Valid || !ReferenceEquals(search.Pick, pick)))
+            && (!search.Valid || !Orbit.Helpers.Same.Ref(search.Pick, pick)))
         { CancelMemberAccess(member); search = null; }
 
         // Recheck live eligibility before consuming a result or opening any carver.
@@ -157,7 +157,7 @@ public partial class WaypointSystem
     {
         // Leave other members' ongoing loot alone, and do not mark the item consumed.
         // The ordinary dispatcher will apply the new door/unreachable filter on the next tick.
-        if (squad != null && ReferenceEquals(squad.Objective.Location, pick) && !squad.Objective.RepickRequested)
+        if (squad != null && Orbit.Helpers.Same.Ref(squad.Objective.Location, pick) && !squad.Objective.RepickRequested)
         {
             squad.Objective.RepickRequested = true;
             Log.Debug($"{squad} member access rejected squad anchor {pick}; requesting a new waypoint");

@@ -1,4 +1,5 @@
 #nullable enable
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,7 +10,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace RaidDiagnostics;
 
@@ -115,7 +117,7 @@ internal sealed class RaidLogRetention
             foreach (string index in Files("diagnostics/raids", "*.json"))
                 try
                 {
-                    var record = JsonConvert.DeserializeObject<Manifest>(File.ReadAllText(index));
+                    var record = OrbitJson.Deserialize<Manifest>(File.ReadAllText(index));
                     if (record == null || record.Schema != 1 || record.Mod != mod || !Id(record.Id)
                         || Path.GetFileNameWithoutExtension(index) != record.Id) continue;
                     var group = new Group { Id = record.Id, StartedUtc = record.StartedUtc };
@@ -163,7 +165,7 @@ internal sealed class RaidLogRetention
         var entry = zip.GetEntry("retention.json") ?? throw new IOException("Missing retention manifest");
         if (entry.Length > 1024 * 1024) throw new IOException("Oversized retention manifest");
         using var reader = new StreamReader(entry.Open());
-        var record = JsonConvert.DeserializeObject<Manifest>(reader.ReadToEnd());
+        var record = OrbitJson.Deserialize<Manifest>(reader.ReadToEnd());
         if (record == null || record.Schema != 1 || record.Mod != mod || !Id(record.Id) || record.Files.Count == 0
             || record.Files.Any(f => !OwnedRaw(f.Path) || f.Bytes < 0 || !Regex.IsMatch(f.Sha256, "^[A-F0-9]{64}$"))
             || record.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != record.Files.Count)
@@ -239,7 +241,7 @@ internal sealed class RaidLogRetention
                         record.Files.Add(entry);
                     }
                     using var writer = new StreamWriter(zip.CreateEntry("retention.json").Open(), new UTF8Encoding(false));
-                    writer.Write(JsonConvert.SerializeObject(record));
+                    writer.Write(OrbitJson.Serialize(record));
                 }
                 Verify(temporary, cancel);
                 cancel.ThrowIfCancellationRequested();

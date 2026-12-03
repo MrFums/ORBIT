@@ -1,3 +1,4 @@
+using Orbit.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -47,7 +48,7 @@ internal static class NativeMedicalDiagnostics
     public static void Clear() => Observations.Clear();
     public static void Forget(BotOwner bot)
     {
-        if (!ReferenceEquals(bot, null)) Observations.Remove(bot);
+        if (!Orbit.Helpers.Same.Ref(bot, null)) Observations.Remove(bot);
     }
 
     private static bool IsMedicalRole(BotOwner bot)
@@ -85,13 +86,13 @@ internal static class NativeMedicalDiagnostics
             observation.Dirty |= observation.Stimulator.Update(medicine?.Stimulators?.Using);
             var hands = bot.GetPlayer?.HandsController;
             var operation = (hands as Player.ItemHandsController)?.CurrentHandsOperation;
-            if (!observation.Initialized || !ReferenceEquals(observation.Hands, hands))
+            if (!observation.Initialized || !Orbit.Helpers.Same.Ref(observation.Hands, hands))
             {
                 observation.HandsSince = Time.time;
                 observation.OperationSince = Time.time;
                 observation.Dirty = true;
             }
-            if (!observation.Initialized || !ReferenceEquals(observation.Operation, operation))
+            if (!observation.Initialized || !Orbit.Helpers.Same.Ref(observation.Operation, operation))
             {
                 observation.OperationSince = Time.time;
                 observation.Dirty = true;
@@ -100,12 +101,12 @@ internal static class NativeMedicalDiagnostics
             observation.Operation = operation;
             observation.Dirty |= !observation.Initialized || observation.Ghost != ghost
                 || observation.StandBy != bot.StandBy?.StandByType || observation.State != bot.BotState
-                || observation.BodyActive != bot.gameObject.activeSelf || observation.Decision != bot.Brain?.LastDecision;
+                || observation.BodyActive != bot.gameObject.activeSelf || observation.Decision != Il2Cpp.Decision(bot);
             observation.Ghost = ghost;
             observation.StandBy = bot.StandBy?.StandByType;
             observation.State = bot.BotState;
             observation.BodyActive = bot.gameObject.activeSelf;
-            observation.Decision = bot.Brain?.LastDecision;
+            observation.Decision = Il2Cpp.Decision(bot);
             observation.Initialized = true;
             if (Time.time < observation.NextReport
                 || (!observation.Dirty && Time.time - observation.LastReport < StableInterval)) return;
@@ -126,7 +127,7 @@ internal static class NativeMedicalDiagnostics
                 + $" operation={operation?.GetType().FullName ?? "none"} operationState={operation?.State.ToString() ?? "none"}"
                 + $" operationObservedFor={Number(Time.time - observation.OperationSince)}s"
                 + $" standby={bot.StandBy?.StandByType.ToString() ?? "unknown"} canStandby={Flag(bot.StandBy?.CanDoStandBy)}"
-                + $" decision={bot.Brain?.LastDecision} enemy={bot.Memory?.GoalEnemy != null} underFire={bot.Memory?.IsUnderFire}"
+                + $" decision={Il2Cpp.Decision(bot)} enemy={bot.Memory?.GoalEnemy != null} underFire={bot.Memory?.IsUnderFire}"
                 + $" lastRefusal={observation.LastRefusal ?? "none"} refusalAge={Number(observation.LastRefusal == null ? -1f : Time.time - observation.RefusedAt)}s"
                 + $" position={bot.Position} " + NativeGhostPatrol.Snapshot(bot));
         }

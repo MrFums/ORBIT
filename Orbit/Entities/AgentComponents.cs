@@ -2,8 +2,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Orbit.Helpers;
 using Orbit.Navigation;
-using Unity.Collections;
-using Unity.Jobs;
 using UnityEngine;
 
 namespace Orbit.Entities;
@@ -16,11 +14,20 @@ namespace Orbit.Entities;
 
 // ── Guard ─────────────────────────────────────────────────────────────
 
+// SPT 5.0: Unity's job system can't run jobs scheduled from a CoreCLR plugin reliably (unproven), so the sweep's
+// raycasts run synchronously at submit time (at most 4 x 25 per frame) and the handle is always complete.
+public struct AreaSweepHandle
+{
+    public bool IsCompleted => true;
+    public void Complete() { }
+}
+
 public sealed class AreaSweepJob
 {
-    public JobHandle Handle;
-    public NativeArray<RaycastCommand> Commands;
-    public NativeArray<RaycastHit> Hits;
+    public AreaSweepHandle Handle;
+    public RaycastHit[] Hits;
+    public Vector3[] Directions;
+    public bool[] Hit;
     internal int Count;
     internal bool InUse, Retired;
 }

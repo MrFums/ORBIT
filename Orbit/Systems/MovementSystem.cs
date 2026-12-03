@@ -321,7 +321,7 @@ public partial class MovementSystem
             || (corners[corners.Length - 1] - destination).sqrMagnitude > 1f
             || agent.GrenadeInterruptions?.Armed(Time.time) == true || agent.Squad?.Rush?.Sniper?.IsPostShift(agent) == true
             || agent.Stuck.Recovery.Avoid.Active && agent.Stuck.Recovery.Avoid.Touches(corners, out _)
-            || NavMesh.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
+            || NavMeshCompat.Raycast(agent.Position, corners[0], out _, NavMesh.AllAreas))
             return false;
 
         var job = new NavJob(corners[0], destination) { Path = corners, Status = NavMeshPathStatus.PathComplete };
@@ -865,7 +865,7 @@ public partial class MovementSystem
             else if (moveVectorSqrMag < 1f)
             {
                 var nextCorner = movement.Path[nextCornerIndex];
-                if (!NavMesh.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
+                if (!NavMeshCompat.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
                     cornerReached = true;
             }
 

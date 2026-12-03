@@ -169,7 +169,7 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
         var location = agent.Objective.Location;
 
         states.TryGetValue(owner.Id, out var state);
-        if (state != null && (!ReferenceEquals(state.Owner, owner) || state.Exfil != exfil))
+        if (state != null && (!Orbit.Helpers.Same.Ref(state.Owner, owner) || state.Exfil != exfil))
         {
             state.Unsubscribe();
             states.Remove(owner.Id);
@@ -385,7 +385,7 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
         if (agent.Bot?.LeaveData == null)
         {
             Log.Warning($"{agent} ExtractAction: BotOwner/LeaveData already gone — dropping agent without RemoveFromMap");
-            Singleton<OrbitManager>.Instance?.RemoveAgent(agent);
+            OrbitSingleton<OrbitManager>.Instance?.RemoveAgent(agent);
             return true;
         }
 
@@ -405,7 +405,7 @@ public class ExtractAction(AgentData dataset, float hysteresis) : Task<Agent>(hy
             return false;
         }
 
-        var manager = Singleton<OrbitManager>.Instance;
+        var manager = OrbitSingleton<OrbitManager>.Instance;
         manager?.RemoveAgent(agent);
         return true;
     }

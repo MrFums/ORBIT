@@ -18,6 +18,8 @@ namespace Orbit.Looting;
 
 public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 {
+    // SPT 5.0: injected into IL2CPP (registered in Plugin.Load).
+    public OrbitLootHandler(System.IntPtr pointer) : base(pointer) { }
     // Fallback per-slot threshold for bots without an archetype-resolved value (PlayerScavs, or PMCs while
     // SAIN attach is pending).
     internal const float DefaultMinPickupPrice = 5000f;
@@ -141,9 +143,9 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
     public void Init(BotOwner bot)
     {
-        if (!ReferenceEquals(_bot, null))
+        if (!Orbit.Helpers.Same.Ref(_bot, null))
         {
-            if (!_retired && ReferenceEquals(_bot, bot) && ReferenceEquals(_player, bot.GetPlayer)) return;
+            if (!_retired && Orbit.Helpers.Same.Ref(_bot, bot) && Orbit.Helpers.Same.Ref(_player, bot.GetPlayer)) return;
             throw new System.InvalidOperationException("A loot handler belongs to one bot spawn. Use ForBot for a recycled body.");
         }
         _bot = bot;
@@ -347,7 +349,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             if (!HasLiveOwner || DormantMode) return;
-            var agent = Singleton<BotRoster>.Instance?.GetAgent(_bot);
+            var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot);
             // Cancellation can finish after combat or Ghost has taken ownership of the body.
             // The layer handoff already released our mover pause; leave the new owner's state alone.
             if (agent == null || !agent.IsActive || agent.IsDormant) return;
@@ -380,7 +382,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
     private float GetMinPickupPrice()
     {
-        var agent = Singleton<BotRoster>.Instance?.GetAgent(_bot);
+        var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot);
         if (agent == null) return DefaultMinPickupPrice;
         if (agent.Squad?.Rush?.OwnsMarkedLoot(agent, agent.Objective.Location) == true) return 0f;
         var threshold = Orbit.Tasks.Actions.LootContainerAction.GetOrResolveAgentMiniLootThreshold(agent);
@@ -411,6 +413,15 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         var initialState = container.DoorState;
         Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): door={initialState}, ItemOwner={(container.ItemOwner != null ? "yes" : "null")}");
 
+        // SPT 5.0: a container the loot spawner never filled has no ItemOwner. Leave before opening it: the open
+        // animation's coroutine fails on its (often disabled) GameObject, and there is nothing to take.
+        if (atCottageSafe == null && container.ItemOwner?.RootItem == null)
+        {
+            Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): no ItemOwner (not spawned this raid), skipped");
+            ReportInventoryFailure(ct, false);
+            return;
+        }
+
         if (atCottageSafe != null)
         {
             bool opened = await OpenCottageSafeAsync(container, atCottageSafe, ct);
@@ -430,7 +441,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         else if (container.DoorState != EDoorState.Open)
         {
             using var body = _bodyGate.Enter(!DormantMode);
-            if (!DormantMode)
+            // An inactive (culled) container can't run the open coroutine; open it without the animation, as ghosts do.
+            if (!DormantMode && container.gameObject.activeInHierarchy)
             {
                 Log.Debug($"OrbitLootHandler.Container({Nick}, {container.name}): Interact(Open), waiting {ContainerOpenAnimMs}ms anim");
                 _bot.LootOpener.Interact(container, EInteractionType.Open);
@@ -564,7 +576,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 toStrip.Add((w, path));
                 continue;
             }
-            var mapId = Singleton<OrbitManager>.Instance?.MapId;
+            var mapId = OrbitSingleton<OrbitManager>.Instance?.MapId;
             var weights = MapWeaponWeights.Resolve(mapId);
             var sourceItems = new List<Item>(WeaponScorer.Walk(_currentSourceRoot));
             var score = WeaponScorer.Score(w, sourceItems, weights);
@@ -592,7 +604,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             foreach (var modEntry in modItems)
             {
-                if (ReferenceEquals(modEntry.Item, w)) continue;
+                if (Orbit.Helpers.Same.Ref(modEntry.Item, w)) continue;
                 ct.ThrowIfCancellationRequested();
                 await TransferItemAsync(modEntry, ct);
                 CheckSession(ct);
@@ -883,10 +895,10 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 }
                 // The rig (TacticalVest top-level item) is hoisted out for the phase 2/4 rig swap; its
                 // contents (mags / grenades / etc.) stay in the drain queue and get looted normally.
-                if (slotKind == EquipmentSlot.TacticalVest && ReferenceEquals(entry.Item, corpseRigItem)) continue;
+                if (slotKind == EquipmentSlot.TacticalVest && Orbit.Helpers.Same.Ref(entry.Item, corpseRigItem)) continue;
                 // Same for the backpack top-level item — contents drained, the bag itself goes through
                 // the phase 2/4 backpack swap.
-                if (slotKind == EquipmentSlot.Backpack && ReferenceEquals(entry.Item, corpseBackpackItem)) continue;
+                if (slotKind == EquipmentSlot.Backpack && Orbit.Helpers.Same.Ref(entry.Item, corpseBackpackItem)) continue;
                 queue.Add((visibleCursorMs, slotKind, entry));
                 visibleCursorMs += InstantGrabDelayMs;
             }
@@ -898,14 +910,14 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             if (IsWeaponSlot(slotKind) || IsGearSlot(slotKind)) continue;
             var slot = inventoryEquipment.GetSlot(slotKind);
             var root = slot?.ContainedItem;
-            if (root == null || (slotKind == EquipmentSlot.ArmBand && !ReferenceEquals(root, corpseBelt))) continue;
+            if (root == null || (slotKind == EquipmentSlot.ArmBand && !Orbit.Helpers.Same.Ref(root, corpseBelt))) continue;
             var slotItems = new List<DrainEntry>();
             await EnumerateItemsForDrainAsync(root, slotKind == EquipmentSlot.ArmBand ? "Belt" : slotKind.ToString(), slotItems, ct);
             CheckSession(ct);
             // Search the contents and leave the equipped belt on the body.
             if (slotKind == EquipmentSlot.ArmBand)
             {
-                slotItems.RemoveAll(entry => ReferenceEquals(entry.Item, corpseBelt));
+                slotItems.RemoveAll(entry => Orbit.Helpers.Same.Ref(entry.Item, corpseBelt));
                 Log.Info($"BELT LOOT: {Nick} corpse={corpse.name} entries={slotItems.Count}");
             }
             var lastRevealOffset = 0;
@@ -918,8 +930,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                     corpseWeapons.Add((slotItems[i].Path, nestedWeapon));
                     continue;
                 }
-                if (slotKind == EquipmentSlot.TacticalVest && ReferenceEquals(slotItems[i].Item, corpseRigItem)) continue;
-                if (slotKind == EquipmentSlot.Backpack && ReferenceEquals(slotItems[i].Item, corpseBackpackItem)) continue;
+                if (slotKind == EquipmentSlot.TacticalVest && Orbit.Helpers.Same.Ref(slotItems[i].Item, corpseRigItem)) continue;
+                if (slotKind == EquipmentSlot.Backpack && Orbit.Helpers.Same.Ref(slotItems[i].Item, corpseBackpackItem)) continue;
                 var offset = System.Math.Min(InitialSearchMs + i * PerItemRevealMs, MaxRevealCapMs);
                 queue.Add((searchCursorMs + offset, slotKind, slotItems[i]));
                 lastRevealOffset = offset;
@@ -1072,7 +1084,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             CheckSession(ct);
             foreach (var modEntry in modItems)
             {
-                if (ReferenceEquals(modEntry.Item, weaponToStrip)) continue;
+                if (Orbit.Helpers.Same.Ref(modEntry.Item, weaponToStrip)) continue;
                 ct.ThrowIfCancellationRequested();
                 Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase3 strip mod {modEntry.Path}/{modEntry.Item.LocalizedName()} from {weaponToStrip.LocalizedName()}");
                 await TransferItemAsync(modEntry, ct);
@@ -1120,7 +1132,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
                 CheckSession(ct);
                 foreach (var modEntry in displacedModItems)
                 {
-                    if (ReferenceEquals(modEntry.Item, recheck.DisplacedWeapon)) continue;
+                    if (Orbit.Helpers.Same.Ref(modEntry.Item, recheck.DisplacedWeapon)) continue;
                     ct.ThrowIfCancellationRequested();
                     Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): phase4 strip mod {modEntry.Path}/{modEntry.Item.LocalizedName()} from to-be-displaced {recheck.DisplacedWeapon.LocalizedName()}");
                     await TransferItemAsync(modEntry, ct);
@@ -1499,7 +1511,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     private void SyncBotWeaponStateAtSessionEnd()
     {
         if (HasLiveOwner)
-            Orbit.Systems.LootHandsRecovery.Queue(Singleton<BotRoster>.Instance?.GetAgent(_bot));
+            Orbit.Systems.LootHandsRecovery.Queue(OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot));
     }
 
     private bool IsDescendantOfSwappedWeapon(Item item)
@@ -1672,7 +1684,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             CheckSession(ct);
-            var transaction = LootActorGuard.TrackTransaction(_bot, inventoryController.TryRunNetworkTransaction(place, null));
+            var transaction = LootActorGuard.TrackTransaction(_bot, MainThread.Await(inventoryController.TryRunNetworkTransaction(place, null)));
             var result = await LootActorGuard.AwaitTransaction(transaction, ct);
             // The successful pickup can already have destroyed the loose world object.
             // Never mark a replaced/cancelled session or a container transfer as consumed.

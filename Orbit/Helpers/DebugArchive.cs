@@ -5,7 +5,8 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Orbit.Debugging;
 
 namespace Orbit.Helpers;
@@ -74,7 +75,7 @@ internal sealed class DebugArchive
     }
 
     internal Task<RaidRecord> LoadLastRaid() => Task.Run(() =>
-        File.Exists(_recordPath) ? JsonConvert.DeserializeObject<RaidRecord>(File.ReadAllText(_recordPath)) : null);
+        File.Exists(_recordPath) ? OrbitJson.Deserialize<RaidRecord>(File.ReadAllText(_recordPath)) : null);
 
     private void Checkpoint()
     {
@@ -116,7 +117,7 @@ internal sealed class DebugArchive
                 var sameSession = record != null;
                 if (record == null && File.Exists(_recordPath))
                 {
-                    try { record = JsonConvert.DeserializeObject<RaidRecord>(File.ReadAllText(_recordPath)); }
+                    try { record = OrbitJson.Deserialize<RaidRecord>(File.ReadAllText(_recordPath)); }
                     catch (Exception error) { warnings.Add("Last raid metadata unavailable: " + error.Message); }
                 }
                 if (record != null && !SafeId(record.Id))
@@ -162,7 +163,7 @@ internal sealed class DebugArchive
     {
         Directory.CreateDirectory(_folder);
         var temporary = _recordPath + ".tmp";
-        File.WriteAllText(temporary, JsonConvert.SerializeObject(record, Formatting.Indented));
+        File.WriteAllText(temporary, OrbitJson.Serialize(record, indented: true));
         if (File.Exists(_recordPath)) File.Replace(temporary, _recordPath, null);
         else File.Move(temporary, _recordPath);
         // Preserve the exact capture/journal membership for future storage cleanup.
@@ -176,7 +177,7 @@ internal sealed class DebugArchive
             foreach (var name in record.Diagnostics)
                 if (name == Path.GetFileName(name) && !name.Contains("\\") && !name.Contains("/"))
                     index.Files.Add(new RaidDiagnostics.RaidLogRetention.Entry { Path = "diagnostics/" + name });
-            File.WriteAllText(indexPath + ".tmp", JsonConvert.SerializeObject(index));
+            File.WriteAllText(indexPath + ".tmp", OrbitJson.Serialize(index));
             if (File.Exists(indexPath)) File.Replace(indexPath + ".tmp", indexPath, null);
             else File.Move(indexPath + ".tmp", indexPath);
         }
@@ -249,11 +250,11 @@ internal sealed class DebugArchive
                 if (raidReview.Files.Contains(RaidReviewDebug.ArchiveName) && !rrFiles.Contains(RaidReviewDebug.ArchiveName))
                     raidReview.Archive = "Missing";
                 raidReview.Files = rrFiles.ToArray();
-                WriteText(zip, "report.json", JsonConvert.SerializeObject(new {
+                WriteText(zip, "report.json", OrbitJson.Serialize(new {
                     CreatedUtc = DateTime.UtcNow, ExporterVersion = _version, Raid = record,
                     DiagnosticFiles = count, RaidReview = raidReview, Warnings = warnings, ExportLogging = logging,
                     LogScope = "BepInEx session log, including startup and any earlier raids in that session. Diagnostics belong only to the selected raid."
-                }, Formatting.Indented));
+                }, indented: true));
                 WriteText(zip, "README.txt", "ORBIT debug report\nAttach this ZIP to your bug report and describe what happened.\n"
                     + "The BepInEx log contains messages from installed mods and may include player names and local paths.\n"
                     + "RaidReview/ contains JSON replay data for this raid when available: players, positions, inventories, loot, combat and objectives.\n"

@@ -30,7 +30,7 @@ internal static class NativeGhostOrders
     internal static Vector3 WayGoal(BotMover mover, Vector3 endpoint, out bool original)
     {
         for (var scope = _goal; scope != null; scope = scope.Parent)
-            if (ReferenceEquals(scope.Mover, mover))
+            if (Orbit.Helpers.Same.Ref(scope.Mover, mover))
             {
                 original = true;
                 return scope.Target;
@@ -47,7 +47,7 @@ internal static class NativeGhostOrders
         internal string Source;
     }
 
-    private static ConditionalWeakTable<BotMover, Order> Orders = new();
+    private static Orbit.Helpers.GameTable<BotMover, Order> Orders = new();
 
     internal static void Clear() => Orders = new();
     internal static void Forget(BotMover mover) => Orders.Remove(mover);
@@ -78,7 +78,7 @@ internal static class NativeGhostOrders
     {
         var path = mover.ActualPathController?.CurPath;
         if (path == null) { Forget(mover); return; }
-        if (Orders.TryGetValue(mover, out var order) && ReferenceEquals(path, order.Path))
+        if (Orders.TryGetValue(mover, out var order) && Orbit.Helpers.Same.Ref(path, order.Path))
             navigation.Retain(order.Target, path.ReachDist, order.Status, "sleep-" + order.Source);
         else if (path.TargetPoint != null)
             // Unknown author: retain only its explicit path endpoint, never infer a patrol goal.

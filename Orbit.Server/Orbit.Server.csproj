@@ -7,8 +7,9 @@
     <AssemblyName>Orbit.Server</AssemblyName>
     <Version>3.5.0</Version>
     <RootNamespace>Orbit.Server</RootNamespace>
-    <!-- SPT 4.1 server root (DLL references + deploy target) -->
-    <SPT_DIR Condition=" '$(SPT_DIR)' == '' ">C:\Games\SPT-4.1\SPT_Runtime</SPT_DIR>
+    <!-- SPT 5.0 server root (DLL references + deploy target): the SPT folder from spt-path.txt at the repository
+         root (gitignored) + \SPT_Runtime, or -p:SPT_DIR=... -->
+    <SPT_DIR Condition=" '$(SPT_DIR)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())\SPT_Runtime</SPT_DIR>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,7 +36,7 @@
   </ItemGroup>
 
   <Target Name="EnsureSptDir" BeforeTargets="Build">
-    <Error Condition="!Exists('$(SPT_DIR)\SPTarkov.Server.Core.dll')" Text="SPT_DIR does not point at a valid SPT 4.1 server (SPTarkov.Server.Core.dll not found)." />
+    <Error Condition="!Exists('$(SPT_DIR)\SPTarkov.Server.Core.dll')" Text="SPT_DIR does not point at a valid SPT 5.0 server (SPTarkov.Server.Core.dll not found)." />
   </Target>
 
   <PropertyGroup>

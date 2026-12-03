@@ -21,7 +21,7 @@ internal static class GhostSleepReadiness
         internal float StableSwitchSince = -1f;
         internal object StableWeapon;
     }
-    private static readonly ConditionalWeakTable<Player, State> States = new();
+    private static readonly Orbit.Helpers.GameTable<Player, State> States = new();
     internal const float SettleSeconds = 0.75f;
 
     internal static string BlockReason(BotOwner bot)
@@ -63,7 +63,7 @@ internal static class GhostSleepReadiness
         if (reason == "weapon-return-pending" && SettledSwitch(bot))
         {
             var weapon = ((Player.FirearmController)hands).Item;
-            if (!ReferenceEquals(state.Hands, hands) || !ReferenceEquals(state.StableWeapon, weapon)
+            if (!Orbit.Helpers.Same.Ref(state.Hands, hands) || !Orbit.Helpers.Same.Ref(state.StableWeapon, weapon)
                 || state.StableSwitchSince < 0f || Time.time < state.StableSwitchSince)
             { state.StableSwitchSince = Time.time; state.StableWeapon = weapon; }
             if (Time.time - state.StableSwitchSince >= 3f)
@@ -77,7 +77,7 @@ internal static class GhostSleepReadiness
             }
         }
         else { state.StableSwitchSince = -1f; state.StableWeapon = null; }
-        if (reason != null || !ReferenceEquals(state.Hands, hands))
+        if (reason != null || !Orbit.Helpers.Same.Ref(state.Hands, hands))
         {
             state.Hands = hands;
             state.ReadyAt = Time.time + SettleSeconds;
@@ -115,8 +115,8 @@ internal static class GhostSleepReadiness
                 || gun.CurrentOperation is not Player.FirearmController.Idling
                 || gun.IsInReloadOperation() || GhostBodyTransition.Busy(p)
                 || p.InventoryController.IsInventoryBlocked()
-                || !ReferenceEquals(wm.ShootController, gun) || !ReferenceEquals(wm.CurrentWeapon, gun.Item)
-                || !ReferenceEquals(p.Inventory.Equipment.GetSlot(selector.EquipmentSlot).ContainedItem, gun.Item)) return false;
+                || !Orbit.Helpers.Same.Ref(wm.ShootController, gun) || !Orbit.Helpers.Same.Ref(wm.CurrentWeapon, gun.Item)
+                || !Orbit.Helpers.Same.Ref(p.Inventory.Equipment.GetSlot(selector.EquipmentSlot).ContainedItem, gun.Item)) return false;
             foreach (var op in p.InventoryController.SelectEvents<ItemEventArgs>()) return false;
             return true;
         }
