@@ -212,6 +212,7 @@ public class Plugin : BasePlugin
         EnableSafe(new InventoryChangePatch());
         EnableSafe(new LootItemKilledPatch());
         EnableSafe(new CorpseRegistrationPatch());
+        EnableSafe(new DespawnedPlayerCleanupPatch());
         GhostDeathDiagnostics.Enable();
         new SpawnDeathPatch().Enable();
         NativeExtractionDiagnostics.Enable();
