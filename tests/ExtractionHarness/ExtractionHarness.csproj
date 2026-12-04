@@ -20,6 +20,7 @@
     <Compile Remove="Recovery.Generated.cs" />
     <Compile Include="$(RecoverySlice)" />
     <Compile Include="../NavigationHarness/ArrivalPorts.cs" Link="ArrivalPorts.cs" />
+    <Compile Include="../NavigationHarness/PortDoubles.cs" Link="PortDoubles.cs" />
     <Compile Include="../../Orbit/Api/OrbitExtractionEvents.cs" />
     <Compile Include="../../Orbit/Api/OrbitDoorEvents.cs" />
     <Compile Include="../../Orbit/Navigation/HermeticSwitchRecovery.cs" />

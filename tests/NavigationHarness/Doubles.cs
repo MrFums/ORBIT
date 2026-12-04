@@ -233,7 +233,7 @@ namespace Orbit.Entities
     public partial class Movement { public Vector3 Target; public int PathRevision,Retry;public float DoorInteractHoldUntil,NextGhostDoorCheck,Speed=1;public bool Prone;public MovementUrgency Urgency;public MovementStatus Status; public bool HasPath,Sprint; public float Pose=1; public Vector3[] Path; }
     public enum GuardStatus { None,Moving,Sweep,Watch }
     public class Guard { public CoverPoint? CoverPoint; public GuardStatus Status; public int ExtractWatchProbe, ExtractWatchMisses; public AreaSweepJob AreaSweepJob; public List<Vector3> WatchDirections = new(); public float WatchTimeout; }
-    public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; }
+    public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; public bool[] Hit = new bool[32]; public Vector3[] Directions = new Vector3[32]; }
     public enum LookType { Position, Direction }
     public class Look { public Vector3? Target; public LookType Type; }
     public partial class Agent : Entity

@@ -10,8 +10,19 @@ namespace Orbit.Helpers;
 // works for game types (properties) and managed mod types (fields).
 internal static class GameField
 {
+    // SPT 5.0: callers probe for members that 1.3.5 removed and handle null themselves. AccessTools.Property/Field
+    // log a HarmonyX warning for every miss, so search the type chain quietly instead (same lookup order).
     internal static MemberInfo Find(Type type, string name)
-        => type == null ? null : (MemberInfo)AccessTools.Property(type, name) ?? AccessTools.Field(type, name);
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        for (var t = type; t != null; t = t.BaseType)
+        {
+            MemberInfo member = (MemberInfo)t.GetProperty(name, all) ?? t.GetField(name, all);
+            if (member != null) return member;
+        }
+        return null;
+    }
 
     internal static Type TypeOf(MemberInfo member) => member switch
     {

@@ -22,6 +22,9 @@ perf/
 tests/
 !/tests/
 /tests/*
+!/tests/Directory.Build.props
+!/tests/HarnessPaths.cs
+!/tests/PortDoubles/
 !/tests/BackpackLootHarness/
 !/tests/LootRoutingRegression/
 !/tests/FikaExfilRegression/
@@ -45,6 +48,7 @@ tests/
 /tests/NavigationHarness/*
 !/tests/NavigationHarness/Doubles.cs
 !/tests/NavigationHarness/ArrivalPorts.cs
+!/tests/NavigationHarness/PortDoubles.cs
 
 # Local working files
 /PR_DESCRIPTION_v1.1.0.md
