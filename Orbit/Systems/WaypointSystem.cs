@@ -269,6 +269,7 @@ public partial class WaypointSystem
     public void Update()
     {
         UpdateLateQuestTriggers();
+        UpdateLateLoot();
         PumpDispatchSearches();
         if (_objectiveWork.CanPump(Time.frameCount))
         {

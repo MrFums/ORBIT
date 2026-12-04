@@ -83,6 +83,45 @@ public partial class WaypointSystem
         }
     }
 
+    // SPT 5.0: loot spawns after the builtin gather (see WaypointGatherer.CollectLateContainer). Index it from
+    // the world start, then once more 20 s later for anything filled or dropped late, a few objects a frame.
+    private const float LateLootRescanDelay = 20f;
+    private const int LateLootPerFrame = 24;
+    private readonly Queue<LootableContainer> _lateContainers = new();
+    private readonly Queue<LootItem> _lateLooseItems = new();
+    private float _lateLootRescanAt = -1f;
+    private int _lateLootScans, _lateContainersAdded, _lateLooseAdded;
+
+    private void UpdateLateLoot()
+    {
+        bool rescan = _lateLootRescanAt > 0f && Time.time >= _lateLootRescanAt;
+        if (_lateLootScans == 0 && _lateSnapshotTaken || rescan)
+        {
+            _lateLootRescanAt = _lateLootScans == 0 ? Time.time + LateLootRescanDelay : -1f;
+            _lateLootScans++;
+            foreach (var container in UnityEngine.Object.FindObjectsOfType<LootableContainer>())
+                _lateContainers.Enqueue(container);
+            var world = Singleton<GameWorld>.Instance;
+            if (world != null)
+                foreach (var entry in world.LootList)
+                    if (entry is LootItem item && item.Item?.QuestItem != true)
+                        _lateLooseItems.Enqueue(item);
+        }
+        if (_lateContainers.Count == 0 && _lateLooseItems.Count == 0) return;
+        for (int budget = LateLootPerFrame; budget > 0 && (_lateContainers.Count > 0 || _lateLooseItems.Count > 0); budget--)
+        {
+            if (_lateContainers.Count > 0)
+            {
+                if (_waypointGatherer.CollectLateContainer(_lateContainers.Dequeue()) is { } point && AddRuntimeWaypoint(point))
+                    _lateContainersAdded++;
+            }
+            else if (_waypointGatherer.CollectLateLooseItem(_lateLooseItems.Dequeue()) is { } point && AddRuntimeWaypoint(point))
+                _lateLooseAdded++;
+        }
+        if (_lateContainers.Count == 0 && _lateLooseItems.Count == 0)
+            Log.Info($"Loot indexed after the loot spawn (pass {_lateLootScans}): {_lateContainersAdded} containers, {_lateLooseAdded} loose items in total");
+    }
+
     private void LoadQuestDestinations()
     {
         try

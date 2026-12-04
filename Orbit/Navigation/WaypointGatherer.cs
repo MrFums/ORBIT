@@ -79,10 +79,11 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 }
                 continue;
             }
+            _seenLoot.Add(container.GetInstanceID());
             ValidateAndAddWaypoint(collection, WaypointCategory.ContainerLoot, container.name, container.transform.position, target: container);
         }
         Log.Debug($"ContainerLoot POIs collected: {collection.Count - beforeContainer}");
-        if (unspawned > 0) Log.Info($"ContainerLoot: skipped {unspawned} containers with no loot this raid (no ItemOwner)");
+        if (unspawned > 0) Log.Info($"ContainerLoot: {unspawned} containers have no loot yet (no ItemOwner); filled ones are indexed after the loot spawn");
 
         var beforeLoose = collection.Count;
         var lootItemsSeen = 0;
@@ -100,6 +101,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
                 continue;
             }
 
+            _seenLoot.Add(lootItem.GetInstanceID());
             ValidateAndAddWaypoint(collection, WaypointCategory.LooseLoot, lootItem.name, lootItem.transform.position, target: lootItem);
         }
         Log.Debug($"LooseLoot POIs collected: {collection.Count - beforeLoose} (LootItem objects scanned: {lootItemsSeen}, skipped quest: {lootItemsSkippedQuest})");
@@ -171,6 +173,31 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
     }
 
     internal bool NewQuestTrigger(TriggerWithId trigger) => trigger != null && !_seenQuestTriggers.Contains(trigger.GetInstanceID());
+
+    // SPT 5.0: the builtin pass runs before the loot spawn, so it finds no filled container (ItemOwner is set by
+    // LootableContainer.Init when the spawner fills it) and no loose LootItem. WaypointSystem.UpdateLateLoot indexes
+    // them here once the world has started. Each object is indexed once; an unfilled container is left for a rescan.
+    private readonly HashSet<int> _seenLoot = new();
+    private readonly List<Waypoint> _lateLootScratch = new(1);
+
+    internal Waypoint CollectLateContainer(LootableContainer container)
+    {
+        if (container == null || container.transform == null || !container.enabled || container.Template == null
+            || container.ItemOwner == null || container.GetComponentInParent<AirdropSynchronizableObject>() != null
+            || !_seenLoot.Add(container.GetInstanceID())) return null;
+        _lateLootScratch.Clear();
+        ValidateAndAddWaypoint(_lateLootScratch, WaypointCategory.ContainerLoot, container.name, container.transform.position, target: container);
+        return _lateLootScratch.Count > 0 ? _lateLootScratch[0] : null;
+    }
+
+    internal Waypoint CollectLateLooseItem(LootItem item)
+    {
+        if (item == null || item.transform == null || item.Item == null || item.Item.QuestItem
+            || item.TryCast<Corpse>() != null || !_seenLoot.Add(item.GetInstanceID())) return null;
+        _lateLootScratch.Clear();
+        ValidateAndAddWaypoint(_lateLootScratch, WaypointCategory.LooseLoot, item.name, item.transform.position, target: item);
+        return _lateLootScratch.Count > 0 ? _lateLootScratch[0] : null;
+    }
 
     internal Waypoint CollectQuestItem(LootItem loot)
     {
