@@ -212,14 +212,15 @@ internal sealed class DoorSyncBridge : IDisposable
         if (packet.Kind == DoorMessage.ContainerUnlock)
         {
             if (packet.State != (byte)EInteractionType.Unlock || !_order.Receive(packet.DoorId, packet.Revision)) return;
-            if (_world?.FindDoor(packet.DoorId) is LootableContainer safe && safe.DoorState == EDoorState.Locked)
+            // SPT 5.0 port: IL2CPP wrappers keep their static type; TryCast reads the real class.
+            if (_world?.FindDoor(packet.DoorId)?.TryCast<LootableContainer>() is { } safe && safe.DoorState == EDoorState.Locked)
                 safe.SetInitialSyncState(new WorldInteractiveObject.InteractiveObjectStatusInfo { State = (byte)EDoorState.Shut });
             return;
         }
         if (packet.Kind == DoorMessage.SwitchInteraction)
         {
             if (packet.State != (byte)EInteractionType.Open || !_order.Receive(packet.DoorId, packet.Revision)) return;
-            if (_world?.FindDoor(packet.DoorId) is Switch target && target.DoorState == EDoorState.Shut)
+            if (_world?.FindDoor(packet.DoorId)?.TryCast<Switch>() is { } target && target.DoorState == EDoorState.Shut)
             {
                 target.LockForInteraction();
                 target.Interact(new InteractionResult(EInteractionType.Open));
@@ -245,9 +246,8 @@ internal sealed class DoorSyncBridge : IDisposable
     private bool Apply(OrbitDoorPacket packet)
     {
         if (!_order.IsCurrent(packet.DoorId, packet.Revision)) return true;
-        var door = _world?.FindDoor(packet.DoorId) as Door;
+        var door = _world?.FindDoor(packet.DoorId)?.TryCast<Door>();
         if (door == null || !door.isActiveAndEnabled) return false;
-        if (door.ForceLocalInteraction) return true;
         if (!DoorStateReceiver.Apply(door, packet)) return false;
         _log.LogDebug($"DOOR SYNC: applied id={door.Id} state={door.DoorState} angle={door.CurrentAngle:F1} revision={packet.Revision}");
         return true;
@@ -255,7 +255,8 @@ internal sealed class DoorSyncBridge : IDisposable
 
     private void OnDoorChanged(Door door, OrbitDoorEvents.Operation operation)
     {
-        if (_network == null || !_host || door == null || door.ForceLocalInteraction || string.IsNullOrEmpty(door.Id)) return;
+        // SPT 5.0 port: 1.3.5 has no ForceLocalInteraction (4.1 skipped local-only doors here); every door is networked.
+        if (_network == null || !_host || door == null || string.IsNullOrEmpty(door.Id)) return;
         // A completion belonging to an old operation must not replace a newer native interaction.
         if (operation == OrbitDoorEvents.Operation.Finalize && !_watches.ContainsKey(door.Id)) return;
         _known[door.Id] = door;
@@ -266,8 +267,9 @@ internal sealed class DoorSyncBridge : IDisposable
     {
         if (_network == null || !_host || target == null || string.IsNullOrEmpty(target.Id)) return;
         DoorMessage kind;
-        if (target is LootableContainer && interaction == EInteractionType.Unlock) kind = DoorMessage.ContainerUnlock;
-        else if (target is Switch && interaction == EInteractionType.Open && !target.ForceLocalInteraction) kind = DoorMessage.SwitchInteraction;
+        // SPT 5.0 port: IL2CPP wrappers keep their static type; TryCast reads the real class.
+        if (target.TryCast<LootableContainer>() != null && interaction == EInteractionType.Unlock) kind = DoorMessage.ContainerUnlock;
+        else if (target.TryCast<Switch>() != null && interaction == EInteractionType.Open) kind = DoorMessage.SwitchInteraction;
         else return;
         var packet = Packet(kind, target.Id);
         packet.State = (byte)interaction;
@@ -290,7 +292,7 @@ internal sealed class DoorSyncBridge : IDisposable
 
     private static void AfterInteraction(FikaPlayer __instance, WorldInteractiveObject door)
     {
-        try { _active?.OnNativeInteraction(__instance, door as Door); }
+        try { _active?.OnNativeInteraction(__instance, door?.TryCast<Door>()); }
         catch (Exception e) { _active?._log.LogWarning($"DOOR SYNC: interaction notification failed: {e.Message}"); }
     }
 
@@ -299,7 +301,7 @@ internal sealed class DoorSyncBridge : IDisposable
 
     private void OnNativeInteraction(FikaPlayer player, Door door)
     {
-        if (_network == null || door == null || door.ForceLocalInteraction || string.IsNullOrEmpty(door.Id)) return;
+        if (_network == null || door == null || string.IsNullOrEmpty(door.Id)) return;
         if (_host)
         {
             OrbitDoorEvents.NotifyExternalInteraction(door);
@@ -312,7 +314,7 @@ internal sealed class DoorSyncBridge : IDisposable
             _pending.Remove(door.Id);
             // Remote native interactions already share the host stream. A local human action also
             // needs an acknowledgement so a snapshot sent BEFORE that action cannot undo it in flight.
-            if (player is ObservedPlayer || _session == null) return;
+            if (player?.TryCast<ObservedPlayer>() != null || _session == null) return;
             var fence = Packet(DoorMessage.Fence, door.Id);
             fence.Token = _order.Fence(door.Id);
             Send(fence);

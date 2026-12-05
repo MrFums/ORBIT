@@ -128,7 +128,8 @@ internal sealed class WorldSyncBridge : IDisposable
         }
     }
 
-    private static float RaidTime => Singleton<IFikaGame>.Instance?.GameController?.GameInstance?.PastTime ?? 0f;
+    // SPT 5.0 port: Singleton<T> needs an IL2CPP T, and IFikaGame is managed; Fika 3 keeps the game in FikaGlobals.
+    private static float RaidTime => global::Fika.Core.Main.Utils.FikaGlobals.FikaGame?.GameController?.GameInstance?.PastTime ?? 0f;
 
     private OrbitWorldPacket Packet(WorldMessage kind, string id = null)
         => new() { Protocol = OrbitWorldPacket.Version, Kind = kind, Id = id, Session = _session, Revision = ++_revision };
@@ -257,7 +258,7 @@ internal sealed class WorldSyncBridge : IDisposable
     private static void BeforeSendDeath(FikaPlayer __instance)
     {
         var bridge = _active;
-        if (bridge?._host != true || bridge._session == null || bridge._peers.Count == 0 || __instance is not FikaBot) return;
+        if (bridge?._host != true || bridge._session == null || bridge._peers.Count == 0 || __instance.TryCast<FikaBot>() == null) return;
         try
         {
             var packet = bridge.Packet(WorldMessage.DeathPose, __instance.ProfileId);
@@ -307,6 +308,8 @@ internal sealed class WorldSyncBridge : IDisposable
         {
             // Fika 2.4.2-2.4.6 writes this field as Single but reads it as Int32. Repair only
             // countdown timestamps after its own snapshot handler; retain native availability/eligibility.
+            // SPT 5.0 port: Fika 3.0.0 writes and reads it as Single. The wire layout is unchanged, so this pass
+            // re-applies the same value and still runs the reconcile below.
             if (___Data == null) return;
             var reader = new NetDataReader(___Data);
             var count = reader.GetInt();

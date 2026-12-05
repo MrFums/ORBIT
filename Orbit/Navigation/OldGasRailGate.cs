@@ -66,7 +66,7 @@ internal sealed class OldGasRailGate
                 _link = NavMesh.AddLink(new NavMeshLinkData
                 {
                     startPosition = west, endPosition = east, bidirectional = true,
-                    width = 0f, area = 0, agentTypeID = 0, costModifier = -1f
+                    width = 0f, area = 0, agentTypeID = NavAgent.Type, costModifier = -1f // SPT 5.0 port: the map's agent type, not 0
                 });
                 if (!_link.valid) continue;
                 if (!NavMesh.CalculatePath(west, east, NavMesh.AllAreas, _testPath)

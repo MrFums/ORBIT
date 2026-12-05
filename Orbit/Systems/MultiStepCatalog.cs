@@ -73,6 +73,7 @@ internal sealed class MultiStepCatalog
     private readonly Dictionary<string, WorldInteractiveObject> _objects = new(StringComparer.Ordinal);
     private readonly List<Waypoint> _exits;
     private readonly string _mapKey;
+    private readonly List<string> _missing = new();
     internal const string Mall = "Shopping_Mall_DesignStuff_";
 
     internal MultiStepCatalog(string map, List<Waypoint> exits, string mapKey = null)
@@ -87,9 +88,14 @@ internal sealed class MultiStepCatalog
             if (!string.IsNullOrEmpty(obj.Id)) _objects[obj.Id] = obj;
         if (map == "interchange")
         {
+            // SPT 5.0 port: in 1.3.5 KIBA's inner door is door_Shopping_Mall_DesignMain_00000 (a DoorSwitch, was
+            // Mall 00049), and KIBA has its own alarm (00057) with its own console (00059, Node_Alarm_Kiba_Console).
             Add("kiba", "KIBA", false, Mall + "00055",
-                Step("Mall power", Mall + "00055"), Step("Disable mall alarm", Mall + "00058", alarm: true),
-                Step("Unlock outer door", Mall + "00050"), Step("Unlock inner door", Mall + "00049"), Loot(Mall + "00049"));
+                Step("Mall power", Mall + "00055"),
+                Step("Disable KIBA alarm", Mall + "00059", alarm: true) ?? Step("Disable mall alarm", Mall + "00058", alarm: true),
+                Step("Unlock outer door", Mall + "00050"),
+                Step("Unlock inner door", KibaInner) ?? Step("Unlock inner door", Mall + "00049"),
+                Loot(KibaInner) ?? Loot(Mall + "00049"));
             Add("ultra", "ULTRA Medical", false, Mall + "00055",
                 Step("Mall power", Mall + "00055"), Step("Unlock medical room", Mall + "00052"), Loot(Mall + "00052"));
             Add("object21ws", "Object 21WS", false, Mall + "00055",
@@ -107,13 +113,13 @@ internal sealed class MultiStepCatalog
                 Step("Mall power", Mall + "00055"), Step("Disable mall alarm", Mall + "00058", alarm: true),
                 Step("Move urinal", Mall + "00064"),
                 Step("11SR card reader", Mall + "00051"), Loot(Mall + "00051"),
-                ExitStep("Regroup inside Saferoom", "Saferoom Exfil", OperationStepKind.Regroup),
+                ExitStep("Regroup inside Saferoom", SaferoomExit, OperationStepKind.Regroup),
                 Step("Close Saferoom", Mall + "00060", bestEffort: true) ?? new OperationStep
                 {
                     Label = "Close Saferoom", Kind = OperationStepKind.Switch, BestEffort = true,
                     WaitAt = _objects.TryGetValue(Mall + "00051", out var saferoomDoor) ? saferoomDoor : null
                 },
-                ExitStep("Extract", "Saferoom Exfil", OperationStepKind.Extract));
+                ExitStep("Extract", SaferoomExit, OperationStepKind.Extract));
         }
         else if (map == "rezervbase")
         {
@@ -131,13 +137,25 @@ internal sealed class MultiStepCatalog
             Add("zb013", "ZB-013", true, "custom_DesignStuff_00034",
                 Step("Warehouse power", "custom_DesignStuff_00034", approach: new Vector3(352.395f, 1.231f, -39.127f)),
                 Step("Unlock Factory door", "door_Custom_Construction_Factory_00000"),
-                ExitStep("Extract", "EXFIL_ZB013", OperationStepKind.Extract));
+                ExitStep("Extract", Zb013Exit, OperationStepKind.Extract));
         }
         Log.Info($"MULTISTEP: catalog map={map} operations={Operations.Count}");
     }
 
+    // SPT 5.0 port: game 1.3.5 renamed these exits (Customs uses ex_customs_pmc_*). Old names are kept for older builds.
+    private static readonly string[] SaferoomExit = { "Saferoom Exfil", "ex_interchange_pmc_saferoom" };
+    private const string KibaInner = "door_Shopping_Mall_DesignMain_00000";
+    private static readonly string[] Zb013Exit = { "EXFIL_ZB013", "ex_customs_pmc_zb1013" };
+
+    private bool Has(string id, out WorldInteractiveObject obj)
+    {
+        if (_objects.TryGetValue(id, out obj)) return true;
+        _missing.Add(id);
+        return false;
+    }
+
     private OperationStep Step(string label, string id, bool alarm = false, Vector3? approach = null, bool bestEffort = false)
-        => _objects.TryGetValue(id, out var obj) ? new OperationStep
+        => Has(id, out var obj) ? new OperationStep
         {
             Label = label, Object = obj, Kind = obj is Switch ? OperationStepKind.Switch : OperationStepKind.Access,
             OptionalAlarm = alarm,
@@ -149,26 +167,41 @@ internal sealed class MultiStepCatalog
                 && Mathf.Abs(point.y - obj.transform.position.y) <= 2f ? point : null
         } : null;
 
-    private OperationStep Loot(string id) => _objects.TryGetValue(id, out var obj)
+    private OperationStep Loot(string id) => Has(id, out var obj)
         ? new OperationStep { Label = "Loot area", Object = obj, Kind = OperationStepKind.Loot } : null;
 
     private OperationStep Wait(string label, string id, string near)
-        => _objects.TryGetValue(id, out var obj) && _objects.TryGetValue(near, out var anchor)
+        => Has(id, out var obj) && Has(near, out var anchor)
             ? new OperationStep { Label = label, Object = obj, WaitAt = anchor, Kind = OperationStepKind.Wait } : null;
 
-    private OperationStep ExitStep(string label, string name, OperationStepKind kind)
+    private OperationStep ExitStep(string label, string[] names, OperationStepKind kind)
     {
         foreach (var point in _exits)
-            if (point.Target is ExfiltrationPoint exit && (exit.name == name || exit.Settings?.Name == name))
+            if (point.Target is ExfiltrationPoint exit
+                && (Array.IndexOf(names, exit.name) >= 0 || Array.IndexOf(names, exit.Settings?.Name) >= 0))
                 return new OperationStep { Label = label, Exit = point, Kind = kind };
+        _missing.Add("exit:" + names[names.Length - 1]);
         return null;
     }
 
+    private OperationStep ExitStep(string label, string name, OperationStepKind kind) => ExitStep(label, new[] { name }, kind);
+
     private void Add(string id, string name, bool extraction, string power, params OperationStep[] steps)
     {
-        if (!_objects.TryGetValue(power, out var source) || source is not Switch sw) return;
+        var missing = string.Join(",", _missing);
+        _missing.Clear();
+        if (!_objects.TryGetValue(power, out var source) || source is not Switch sw)
+        {
+            Log.Warning($"MULTISTEP: unavailable operation={id}: power switch {power} missing");
+            return;
+        }
         foreach (var step in steps)
-            if (step == null) { Log.Warning($"MULTISTEP: unavailable operation={id}: required scene object missing"); return; }
+            if (step == null)
+            {
+                Log.Warning($"MULTISTEP: unavailable operation={id}: required scene object missing ({missing})");
+                LogDoorsNear(id, sw.transform.position);
+                return;
+            }
         var definition = new OperationDefinition { Id = id, Name = name, MapKey = _mapKey, Extraction = extraction, Power = sw,
             RequiresCredential = id is "kiba" or "ultra" or "object21ws" or "saferoom-loot"
                 or "object14" or "saferoom-extract" or "zb013" };
@@ -181,6 +214,20 @@ internal sealed class MultiStepCatalog
         {
             if (step.Object is Door door) MultiStepAccess.Protect(door, sw);
             if (step.Exit?.Target is ExfiltrationPoint exit) MultiStepAccess.Protect(exit);
+        }
+    }
+    // SPT 5.0 port diagnostic: when an operation's door is missing, list the doors the scene does have, so the 1.3.5
+    // IDs can be found. Kiba's doors sit by its alarm, ZB-013's near the warehouse power lever.
+    private void LogDoorsNear(string id, Vector3 power)
+    {
+        Vector3 centre = power;
+        if (id == "kiba" && _objects.TryGetValue(Mall + "00050", out var kibaDoor)) centre = kibaDoor.transform.position;
+        foreach (var obj in _objects.Values)
+        {
+            var at = obj.transform.position;
+            if ((at - centre).sqrMagnitude > 40f * 40f) continue;
+            var key = obj is Door door ? door.KeyId : "";
+            Log.Warning($"MULTISTEP: object near {id}: {obj.Id} name={obj.name} type={obj.GetType().Name} state={obj.DoorState} key={key} at={at}");
         }
     }
 }
@@ -197,6 +244,7 @@ internal static class MultiStepAccess
         => exit != null && (exit.Status is EExfiltrationStatus.RegularMode or EExfiltrationStatus.Countdown
             || agent?.Squad?.Operation?.CanExtractOpenSaferoom(agent, exit) == true);
     // Generic key bypass must never skip a powered room's actual access sequence.
-    internal static bool CanForceUnlock(Door door) => !Protected.ContainsKey(door);
+    // SPT 5.0 port: a padlocked door (ExpandedNavmesh) opens only from its padlock side, so ORBIT never force-unlocks one.
+    internal static bool CanForceUnlock(Door door) => !Protected.ContainsKey(door) && !Orbit.Helpers.PadlockBridge.IsPadlocked(door);
     internal static bool HasPower(Door door) => !Protected.TryGetValue(door, out var power) || power != null && power.DoorState == EDoorState.Open;
 }

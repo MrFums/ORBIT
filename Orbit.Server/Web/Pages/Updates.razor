@@ -1,0 +1,37 @@
+@page "/orbit/updates"
+@layout Orbit.Server.Web.Shared.MainLayout
+
+<PageTitle>ORBIT - Updates</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large">
+    <MudText Typo="Typo.h5" Class="mb-1">Updates</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4" Style="opacity:.6">You are running ORBIT v@(Version).</MudText>
+
+    @foreach (var note in Orbit.Server.Web.UpdateNotes.All)
+    {
+        <MudPaper Outlined="true" Class="pa-5 mb-4">
+            <div class="d-flex align-center flex-wrap mb-2" style="gap:12px">
+                <MudText Typo="Typo.h6">ORBIT @note.Version (@note.Title)</MudText>
+                <MudText Typo="Typo.caption" Style="opacity:.6">@note.Date</MudText>
+                @if (note.Version == Version)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">Running</MudChip>
+                }
+            </div>
+            @foreach (var section in note.Sections)
+            {
+                <MudText Typo="Typo.subtitle1" Class="mt-3">@section.Heading</MudText>
+                <ul style="margin: 4px 0 0 20px; opacity:.85">
+                    @foreach (var item in section.Items)
+                    {
+                        <li><MudText Typo="Typo.body2">@item</MudText></li>
+                    }
+                </ul>
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    private static readonly string Version = new OrbitServerMetadata().Version.ToString();
+}

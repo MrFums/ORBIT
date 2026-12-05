@@ -16,4 +16,10 @@ namespace Orbit.Helpers
         public static bool Raycast(Vector3 sourcePosition, Vector3 targetPosition, out NavMeshHit hit, int areaMask)
             => NavMesh.Raycast(sourcePosition, targetPosition, out hit, areaMask);
     }
+
+    // 5.0: links use the raid navmesh's agent type; the harness has one navmesh, agent type 0.
+    internal static class NavAgent
+    {
+        internal static int Type => 0;
+    }
 }

@@ -1,7 +1,5 @@
 using System;
-using System.Reflection;
 using EFT.Interactive;
-using HarmonyLib;
 using UnityEngine;
 
 namespace Orbit.Fika;
@@ -10,11 +8,9 @@ internal static class DoorStateReceiver
 {
     // A terminal snapshot must also stop an old swing coroutine. SyncInteractState alone returns
     // early when the logical state already matches, leaving that coroutine and a wrong angle alive.
-    private static readonly FieldInfo Interaction = AccessTools.Field(typeof(WorldInteractiveObject), "_interaction");
-    private static readonly PropertyInfo Break = Interaction?.FieldType.GetProperty("Break");
-    private static readonly PropertyInfo Result = Interaction?.FieldType.GetProperty("ResultState");
-
-    internal static bool Supported => Interaction != null && Break?.CanWrite == true && Result?.CanWrite == true;
+    // SPT 5.0 port: the interop exposes _interaction (an InteractionState) as a public property, so it is set
+    // directly; reflection for a field finds nothing on IL2CPP.
+    internal static bool Supported => true;
 
     internal static bool Terminal(EDoorState state)
         => state is EDoorState.Open or EDoorState.Shut or EDoorState.Locked;
@@ -25,15 +21,16 @@ internal static class DoorStateReceiver
 
     internal static bool Apply(Door door, OrbitDoorPacket packet)
     {
-        if (!Supported || !Valid(packet) || door == null || door.ForceLocalInteraction) return false;
+        // SPT 5.0 port: 1.3.5 has no WorldInteractiveObject.ForceLocalInteraction; every door is networked.
+        if (!Supported || !Valid(packet) || door == null) return false;
         var state = (EDoorState)packet.State;
-        var interaction = Interaction.GetValue(door);
+        var interaction = door._interaction;
         if (interaction == null) return false;
         // Door-owned unlock and handle coroutines can write Shut after a later Open snapshot.
         // Cancel only this interactive component's routines, not the bot or other scene components.
         door.StopAllCoroutines();
-        Break.SetValue(interaction, true);
-        Result.SetValue(interaction, state);
+        interaction.Break = true;
+        interaction.ResultState = state;
         if (door.DoorState == state && Mathf.Abs(Mathf.DeltaAngle(door.CurrentAngle, packet.Angle)) < 0.01f
             && door.IsBroken == packet.Broken) return true;
         // Use the same public restoration entry point as Fika's reconnect snapshots.

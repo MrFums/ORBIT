@@ -19,15 +19,29 @@
 
 Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps distant activity going while reducing CPU load.
 
-**ORBIT 3.1 · SPT 4.1.x · Solo & Fika**
+**ORBIT 4.0 · SPT 5.0 · Solo & Fika**
 
 [Wiki](https://github.com/Chazut/ORBIT/wiki) · [Discord](https://discord.com/channels/875684761291599922/1509314495019745451) · [GitHub](https://github.com/Chazut/ORBIT)
 
-[Features](#features) · [Install & start](#install--start) · [Customize](#customize) · [Compatibility & Fika](#compatibility--fika) · [Help & FAQ](#help--faq) · [About ORBIT](#about-orbit) · [Credits & support](#credits--support)
+[SPT 5.0 port](#spt-50-port) · [Features](#features) · [Install & start](#install--start) · [Customize](#customize) · [Compatibility & Fika](#compatibility--fika) · [Help & FAQ](#help--faq) · [About ORBIT](#about-orbit) · [Credits & support](#credits--support)
 
 ---
 
-**ORBIT 3.5.0** · [Downloads](https://github.com/Chazut/ORBIT/releases) · [Full changelog](CHANGELOG.md)
+**ORBIT 4.0.0** · [Full changelog](CHANGELOG.md) · [SPT 5.0 port changes](SPT5-PORT-CHANGES.md) · [SPT 4.1 README](README-4.1.md)
+
+## SPT 5.0 port
+
+ORBIT 3.5.0 ported to SPT 5.0 (EFT 1.3.5, IL2CPP, BepInEx 6). It keeps ORBIT's behaviour. Everything that goes beyond the port is listed in [SPT5-PORT-CHANGES.md](SPT5-PORT-CHANGES.md).
+
+| Change | What you can notice |
+|---|---|
+| **Shootable padlocks** | Since game 1.3, some doors and crates are shut with a padlock. With ExpandedNavmesh installed, bots open them from the padlock side only. ORBIT never force-unlocks a padlocked door, and loots padlocked crates once they reach them. |
+| **Multi-step operations** | Saferoom, ZB-013 and KIBA find their 1.3.5 exits, doors and consoles again. When an operation can't be built, the log names the missing objects. |
+| **Looting** | Loot is indexed after it spawns, so bots have loot waypoints again. Containers the game never filled are skipped; airdrops are kept. |
+| **Updates page** | `/orbit/updates` in the web UI lists the port's patch notes, offline too. |
+| **Fixes** | No error at raid end after a bot extracts, no handbook price errors, no error when a bot with no patrol point resumes patrol. |
+
+Not working on 1.3.5: native Ghost looting (bots that loot stay awake), the native Ghost reach distance, and the death and extraction diagnostics. Fika support is built for Fika 3.0.0, but a co-op raid hasn't been tested yet.
 
 ## Features
 
@@ -73,11 +87,11 @@ Distant bots use a lighter simulation to reduce CPU load while continuing suppor
 
 ### Requirements
 
-Use builds compatible with your **SPT 4.1.x** version:
+Use the **SPT 5.0** ports of:
 
 - [SAIN](https://sp-mod.com/mod/791/sain-solarints-ai-modifications-full-ai-combat-system-replacement)
 - [BigBrain](https://sp-mod.com/mod/902/bigbrain)
-- [Waypoints](https://sp-mod.com/mod/827/waypoints-expanded-navmesh)
+- ExpandedNavmesh, the 5.0 port of [Waypoints](https://sp-mod.com/mod/827/waypoints-expanded-navmesh) (recommended: it fills navmesh holes and handles shootable padlocks)
 
 > **Highly recommended: [SAIN Personality Mixer](https://github.com/Chazut/SAIN-Personality-Mixer).** This optional SAIN addon lets you set PMC personality chances in F12, regardless of level or gear, for more varied ORBIT behavior.
 
@@ -169,7 +183,7 @@ Only **ORBIT-controlled bots** follow zones. For regular Scavs, increase **Scavs
 
 ### Playing with Fika
 
-Install the **complete ORBIT ZIP** and dependencies on the host, joining players and headless client if used. Keep versions identical. Fika support is built into `ORBIT.dll` and activates automatically when Fika is installed. Remove the old `Orbit.Fika.dll` when upgrading; no separate addon is needed.
+Install the **complete ORBIT ZIP** and dependencies on the host, joining players and headless client if used. Keep versions identical. Fika support is built into `ORBIT.dll` and activates automatically when Fika is installed. On SPT 5.0 it is built for Fika 3.0.0; a co-op raid hasn't been tested yet. Remove the old `Orbit.Fika.dll` when upgrading; no separate addon is needed.
 
 The built-in integration synchronizes **Ghost gunfire, supported doors/switches, remote scope views, car extraction state and final bot positions before death**. Configuration is shared through the SPT server. In solo, the Fika component is not loaded.
 

@@ -407,6 +407,20 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }, ct);
     }
 
+    private async Task<bool> OpenPadlockedAsync(LootableContainer crate, CancellationToken ct)
+    {
+        using var body = _bodyGate.Enter(!DormantMode);
+        return await CottageSafeAccess.OpenAsync(crate, () =>
+        {
+            crate.Unlock();
+            Orbit.Api.OrbitInteractionEvents.Raise(crate, EInteractionType.Unlock);
+        }, () =>
+        {
+            if (DormantMode && !FikaDetection.FikaLoaded) crate.Open();
+            else _bot.GetPlayer.ExecuteInteraction(crate, new InteractionResult(EInteractionType.Open));
+        }, () => CheckSession(ct), ct);
+    }
+
     private async Task LootContainerAsync(LootableContainer container, CancellationToken ct, System.Func<bool> atCottageSafe)
     {
         CheckSession(ct);
@@ -426,6 +440,17 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         {
             bool opened = await OpenCottageSafeAsync(container, atCottageSafe, ct);
             Log.Info($"UNLOCK LOOT: {Nick} safe={container.Id} initial={initialState} state={container.DoorState} opened={opened}");
+            if (!opened)
+            {
+                ReportInventoryFailure(ct, false);
+                return;
+            }
+        }
+        else if (container.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(container))
+        {
+            // SPT 5.0 port: a padlocked crate. Unlocking it lets ExpandedNavmesh remove the padlock (shot sound from the bot's gun).
+            bool opened = await OpenPadlockedAsync(container, ct);
+            Log.Info($"PADLOCK LOOT: {Nick} crate={container.Id} state={container.DoorState} opened={opened}");
             if (!opened)
             {
                 ReportInventoryFailure(ct, false);

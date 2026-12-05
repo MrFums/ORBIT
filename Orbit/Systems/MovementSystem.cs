@@ -673,7 +673,7 @@ public partial class MovementSystem
         // (force-unlock granted at pick time / carver opened) may be unlocked. Anything else stays locked and the
         // ghost phases through as before.
         var role = agent.Bot?.Profile?.Info?.Settings?.Role;
-        if (!role.HasValue || !role.Value.IsPMC()) return;
+        if (!role.HasValue || !role.Value.IsPMC() || PadlockBridge.IsPadlocked(door)) return;
         if (!((agent.Squad != null && agent.Squad.ForceUnlockDoorIds.Contains(doorId)) || DoorNavMesh.IsCarverOpened(doorId))) return;
         if (_doorInteractCooldown.TryGetValue(doorId, out var last) && Time.time - last < DoorInteractCooldownSeconds) return;
         try
@@ -1202,6 +1202,12 @@ public partial class MovementSystem
             // inventory inside BSG's ExecuteInteraction.
             if (door.DoorState == EDoorState.Locked)
             {
+                // SPT 5.0 port: padlocked doors are ExpandedNavmesh's (unlocked when a bot reaches the padlock side).
+                if (PadlockBridge.IsPadlocked(door))
+                {
+                    LogDoorSkip(agent, door, "padlocked");
+                    continue;
+                }
                 var role = agent.Bot?.Profile?.Info?.Settings?.Role;
                 if (!role.HasValue || !role.Value.IsPMC())
                 {

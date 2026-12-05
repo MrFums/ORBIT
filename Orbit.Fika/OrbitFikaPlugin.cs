@@ -229,12 +229,19 @@ public class OrbitFikaPlugin : IDisposable
         {
             return string.IsNullOrEmpty(profileId)
                 ? null
-                : gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item as Weapon;
+                : gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item?.TryCast<Weapon>();
         }
         catch
         {
             return null;
         }
+    }
+
+    // SPT 5.0 port: 4.1's GameWorld.GetAlivePlayerBridgeByProfileID is gone: find the player, then its bridge by raid id.
+    private static IObserverToPlayerBridge AliveBridge(GameWorld world, string profileId)
+    {
+        var player = world?.GetAlivePlayerByProfileID(profileId);
+        return player == null ? null : world.GetAlivePlayerBridgeByRaidID(player.PlayerId);
     }
 
     private static WeaponSoundPlayer WeaponSoundFromProfile(GameWorld gameWorld, string profileId)
@@ -243,7 +250,7 @@ public class OrbitFikaPlugin : IDisposable
         {
             return string.IsNullOrEmpty(profileId)
                 ? null
-                : gameWorld.GetAlivePlayerBridgeByProfileID(profileId)?.WeaponSoundPlayer;
+                : AliveBridge(gameWorld, profileId)?.WeaponSoundPlayer;
         }
         catch
         {

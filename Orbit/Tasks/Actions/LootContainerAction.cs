@@ -911,7 +911,9 @@ internal class BotLootState
         }
 
         var cottageSafe = loot is LootableContainer && AtCottageSafe();
-        if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe)
+        // SPT 5.0 port: a padlocked crate (ExpandedNavmesh) is opened on arrival by the loot handler.
+        if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe
+            && !PadlockBridge.IsPadlocked(container))
         {
             Log.Info($"{_agent} BotLootState.Begin: {container.name} is Locked, skipping (squad will blacklist)");
             IsDone = true;
