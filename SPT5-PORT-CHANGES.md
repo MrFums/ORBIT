@@ -88,7 +88,8 @@ alone could pick wrong.
   enemy with the empty gun. Raid 9 also had bots with two empty guns switching between them every 2 s. Same game code
   as 4.1. `Patches/EmptyMainWeaponPatch.cs` holds that switch only while the main gun has no rounds and no spare
   magazine with rounds (outside a gun) or loose rounds of its caliber are carried. Every other case runs the game's
-  code. Applies to all bots, not only ORBIT's. Limits: it covers only `ManualUpdate`'s switch, not the game's
+  code. Only bots ORBIT is steering (`BotRoster.IsOrbitActive`, as the stairs patch); the first version touched every
+  bot, which ORBIT should not do to other brains. Limits: it covers only `ManualUpdate`'s switch, not the game's
   `CanReloadPreCheck` switch to main (`CHANGE_TO_MAIN_WHEN_SUPPORT_NO_AMMO`); it skips the whole `ManualUpdate` call
   while it holds (4.1's body does nothing else of note; the 1.3.5 body can't be read). Logs `EMPTY MAIN GUN` once per
   bot at Warning (ORBIT's quiet log mode hides Info). Not yet seen holding in a raid: the case did not come up in the
@@ -98,6 +99,14 @@ alone could pick wrong.
   switch back to a main gun that holds fewer rounds (with spares) than the gun in hand, which covers this case too.
 - Found with RaidTest's magazine probe: what looked like magazines swapping in the gun with no reload was the bot
   switching guns.
+
+## Loot-session unfreeze at raid end (2026-12-06)
+
+- When the raid ends, the game cancels running loot sessions while it tears the bots down, and the native
+  `BotOwner.SetPose` in `OrbitLootHandler.UnfreezeBotAfterLootSession` threw a NullReferenceException (caught, logged
+  as a warning). Seen twice (Interchange, Factory), both in the frames between the raid stopping and raid end.
+  The unfreeze now returns at once when `AbstractGame.Status` is `Stopping` or `Stopped` (same check as
+  `DespawnedPlayerCleanupPatch`). Not yet seen in a raid after the fix (the case comes up in about 1 raid in 7).
 
 ## Fika 3.0.0 (2026-12-05)
 

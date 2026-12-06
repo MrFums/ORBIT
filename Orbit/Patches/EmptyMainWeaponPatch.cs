@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Reflection;
 using EFT;
 using EFT.InventoryLogic;
+using Orbit.Core;
+using Orbit.Helpers;
 using Orbit.Looting.WeaponSwap;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
@@ -17,7 +19,8 @@ namespace Orbit.Patches;
 // patrols reload (PatrolReload) and so keep a loaded second gun in hand.
 // Raid 9 also showed bots with two empty guns switching between them every 2 s.
 // The switch back is held only while the main gun has no rounds and nothing in the bot's gear can feed it: drawing it
-// can never help. Every other case runs the game's own code.
+// can never help. Every other case runs the game's own code. Only bots ORBIT is steering are touched (the case comes up
+// when ORBIT takes a bot over after a fight); bots under other brains keep the game's weapon logic.
 public class EmptyMainWeaponPatch : ModulePatch
 {
     private static readonly HashSet<int> Logged = new();
@@ -36,8 +39,14 @@ public class EmptyMainWeaponPatch : ModulePatch
                 return true;
             }
             var owner = __instance._owner;
-            var goal = owner?.Memory?.GoalEnemy;
-            if (owner == null || (goal != null && Time.time - goal.TimeLastSeen <= 30f))
+            // Only bots ORBIT is steering: other brains (vanilla, SAIN, COMET) keep the game's own weapon logic.
+            var roster = OrbitSingleton<BotRoster>.Instance;
+            if (owner == null || roster == null || !roster.IsOrbitActive(owner))
+            {
+                return true;
+            }
+            var goal = owner.Memory?.GoalEnemy;
+            if (goal != null && Time.time - goal.TimeLastSeen <= 30f)
             {
                 return true;
             }

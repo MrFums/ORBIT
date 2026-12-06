@@ -349,6 +349,11 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             if (!HasLiveOwner || DormantMode) return;
+            // SPT 5.0 [seen 2026-12-06, Interchange + Factory]: when the raid ends, the game cancels running loot
+            // sessions while it tears the bots down, and the native BotOwner.SetPose then threw a
+            // NullReferenceException (caught, logged as a warning). There is nothing to resume once the raid stops.
+            var game = Singleton<AbstractGame>.Instance;
+            if (game == null || game.Status is GameStatus.Stopping or GameStatus.Stopped) return;
             var agent = OrbitSingleton<BotRoster>.Instance?.GetAgent(_bot);
             // Cancellation can finish after combat or Ghost has taken ownership of the body.
             // The layer handoff already released our mover pause; leave the new owner's state alone.
