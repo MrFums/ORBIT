@@ -42,8 +42,8 @@ public class EmptyMainWeaponPatch : ModulePatch
                 return true;
             }
             var equipment = owner.GetPlayer?.InventoryController?.Inventory?.Equipment;
-            var main = equipment?.GetSlot(__instance._mainWeapon)?.ContainedItem as Weapon;
-            var inHand = equipment?.GetSlot(__instance._supportWeapon)?.ContainedItem as Weapon;
+            var main = equipment?.GetSlot(__instance._mainWeapon)?.ContainedItem?.TryCast<Weapon>();
+            var inHand = equipment?.GetSlot(__instance._supportWeapon)?.ContainedItem?.TryCast<Weapon>();
             if (main == null || inHand == null || Rounds(main) > 0 || CanFeed(equipment, main))
             {
                 return true;
@@ -68,18 +68,20 @@ public class EmptyMainWeaponPatch : ModulePatch
     {
         foreach (var item in equipment.GetAllItems())
         {
-            if (item is Magazine mag)
+            var mag = item.TryCast<Magazine>();
+            var ammo = mag == null ? item.TryCast<Ammo>() : null;
+            if (mag != null)
             {
                 // A magazine inside a gun (this one or the one in hand) is not a spare: BotReload never takes it.
-                if (mag.Count > 0 && mag.Parent?.Container?.ParentItem is not Weapon && MagazineCompatibility.Fits(weapon, mag))
+                if (mag.Count > 0 && mag.Parent?.Container?.ParentItem?.TryCast<Weapon>() == null && MagazineCompatibility.Fits(weapon, mag))
                 {
                     return true;
                 }
             }
-            else if (item is Ammo ammo && string.Equals(ammo.Caliber, weapon.AmmoCaliber, StringComparison.OrdinalIgnoreCase))
+            else if (ammo != null && string.Equals(ammo.Caliber, weapon.AmmoCaliber, StringComparison.OrdinalIgnoreCase))
             {
                 var holder = ammo.Parent?.Container?.ParentItem;
-                if (holder is not Magazine && holder is not Weapon)
+                if (holder?.TryCast<Magazine>() == null && holder?.TryCast<Weapon>() == null)
                 {
                     return true;
                 }

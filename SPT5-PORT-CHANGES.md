@@ -92,7 +92,10 @@ alone could pick wrong.
   `CanReloadPreCheck` switch to main (`CHANGE_TO_MAIN_WHEN_SUPPORT_NO_AMMO`); it skips the whole `ManualUpdate` call
   while it holds (4.1's body does nothing else of note; the 1.3.5 body can't be read). Logs `EMPTY MAIN GUN` once per
   bot at Warning (ORBIT's quiet log mode hides Info). Not yet seen holding in a raid: the case did not come up in the
-  two test raids after it was added.
+  test raids after it was added. The first version (commit 467121e) did nothing: it read the guns with
+  `ContainedItem as Weapon`, which is null in game because the slot types the item as `Item`. It now uses
+  `TryCast<Weapon>()` (and `TryCast<Magazine>()` / `TryCast<Ammo>()` for the gear scan). COMET and SAIN now refuse a
+  switch back to a main gun that holds fewer rounds (with spares) than the gun in hand, which covers this case too.
 - Found with RaidTest's magazine probe: what looked like magazines swapping in the gun with no reload was the bot
   switching guns.
 
