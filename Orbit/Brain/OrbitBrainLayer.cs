@@ -13,7 +13,7 @@ using UnityEngine;
 namespace Orbit.Brain;
 
 /// <summary>
-/// The active patrol layer checks for usable medical supplies. Movement, look and loot are driven by ORBIT's systems.
+/// The active patrol layer checks for usable medical supplies and reloads a low gun. Movement, look and loot are driven by ORBIT's systems.
 /// </summary>
 internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
 {
@@ -34,6 +34,7 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
         }
         _nextCheck = now + 10f;
         _care.Check(agent, now);
+        PatrolReload.Check(agent);
     }
 }
 

@@ -61,6 +61,41 @@ alone could pick wrong.
   - death and extraction diagnostics (diagnostics only).
 - Fika bridge: see "Fika 3.0.0 (2026-12-05)" below.
 
+## Navmesh snap-back on stairs (2026-12-06)
+
+- Game 1.3.5 changed `BotMover.SetPlayerToNavMesh`: it now also teleports the bot (`BotMover.Teleport` →
+  `Player.Teleport`) when the link result is `extraConnect`. On 4.1 only `superFail` teleported. ORBIT steers its own
+  bots (`ManualFixedUpdateSkipPatch`), so a bot slightly off the navmesh on stairs or a ramp was pulled back about 2 m
+  and walked the same stretch again (50 jumps in one 8 min Factory raid, RaidTest snap probe).
+- `Patches/NavMeshLinkTeleportPatch.cs`: for bots ORBIT is steering, the teleport inside `SetPlayerToNavMesh` is held
+  back and done only on `superFail`, as on 4.1. Bots in a mover handoff (`OrbitMoverHandoff*`) and every other
+  teleport are unchanged. Same fix as SAIN's (`FixPatches.cs`).
+- Proven: next Factory raid 18 jumps, none from `extraConnect`. What's left: ORBIT idle bots standing about 0.6 m
+  above the navmesh get set onto it by `SetPlayerToNavMesh=complete` and pop back up the next frame (vertical only;
+  same call as 4.1).
+
+## Empty guns after a fight (2026-12-06)
+
+- ORBIT's `IdleAction` replaces the game's patrol logic, and nothing else calls `BotReload` while ORBIT owns the bot. A
+  bot that left a fight with a low or empty gun kept it (seen: a PMC idled 7 minutes with an empty magazine in the gun
+  and a full 20-round magazine in its rig). `Brain/PatrolReload.cs`, called from `IdleAction` every 10 s: a bot with
+  free hands and no enemy reloads with the game's own `BotReload` when its gun is at or below 70% loaded, as SAIN does
+  at peace. Only a fuller magazine is swapped in. Proven: Factory RaidTest raid, a PMC under ORBIT idle went from 21 to
+  31 rounds through `BotReload.ReloadMagazine`.
+- The game's `BotWeaponSelector.ManualUpdate` puts a bot back on its main gun once it has no enemy (or none seen for
+  30 s), even when that gun is empty and nothing in the bot's gear fits it. A PMC that finished a fight on its second
+  gun (18 rounds) was switched back to its empty AK each time ORBIT took over, three times in one raid, and met the next
+  enemy with the empty gun. Raid 9 also had bots with two empty guns switching between them every 2 s. Same game code
+  as 4.1. `Patches/EmptyMainWeaponPatch.cs` holds that switch only while the main gun has no rounds and no spare
+  magazine with rounds (outside a gun) or loose rounds of its caliber are carried. Every other case runs the game's
+  code. Applies to all bots, not only ORBIT's. Limits: it covers only `ManualUpdate`'s switch, not the game's
+  `CanReloadPreCheck` switch to main (`CHANGE_TO_MAIN_WHEN_SUPPORT_NO_AMMO`); it skips the whole `ManualUpdate` call
+  while it holds (4.1's body does nothing else of note; the 1.3.5 body can't be read). Logs `EMPTY MAIN GUN` once per
+  bot at Warning (ORBIT's quiet log mode hides Info). Not yet seen holding in a raid: the case did not come up in the
+  two test raids after it was added.
+- Found with RaidTest's magazine probe: what looked like magazines swapping in the gun with no reload was the bot
+  switching guns.
+
 ## Fika 3.0.0 (2026-12-05)
 
 The Fika bridge (`Orbit.Fika`) is built again for Fika 3.0.0 (the IL2CPP build) and embedded in `ORBIT.dll`, as in

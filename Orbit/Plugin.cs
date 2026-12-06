@@ -170,6 +170,9 @@ public class Plugin : BasePlugin
         EnableSafe(new MovementContextHumanizePatch());
         EnableSafe(new BotVaultingPatch());
         EnableSafe(new ManualFixedUpdateSkipPatch());
+        EnableSafe(new NavMeshLinkScopePatch());
+        EnableSafe(new NavMeshLinkTeleportPatch());
+        EnableSafe(new EmptyMainWeaponPatch());
         EnableSafe(new OrbitMoverMotionPatch());
 
         // Ghost Mode: awake bots must not raycast dormant (deactivated) ones. Inert while the limiter is

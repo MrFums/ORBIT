@@ -1,0 +1,76 @@
+using System;
+using System.Reflection;
+using Orbit.Core;
+using SPTushonka.Reflection.Patching;
+using UnityEngine;
+
+namespace Orbit.Patches;
+
+// SPT 5.0 [game, proven 2026-12-06 with the RaidTest snap probe]: on game 1.3.5, BotMover.SetPlayerToNavMesh also
+// teleports the bot (BotMover.Teleport -> Player.Teleport) when its link result is extraConnect; on 4.1 only superFail
+// teleported. ORBIT steers its own bots (ManualFixedUpdateSkipPatch), so a bot that steps slightly off the navmesh
+// (stairs, ramps) was pulled back about 2 m and walked the same stretch again (50 jumps in one 8 min Factory raid).
+// For bots ORBIT is steering, the teleport inside SetPlayerToNavMesh is held back and done only on superFail, as on 4.1.
+// Bots in a handoff (OrbitMoverHandoff*) and every other teleport are unchanged.
+public class NavMeshLinkScopePatch : ModulePatch
+{
+    internal static IntPtr Scope;
+    internal static Vector3? Pending;
+
+    protected override MethodBase GetTargetMethod()
+        => typeof(BotMover).GetMethod(nameof(BotMover.SetPlayerToNavMesh));
+
+    [PatchPrefix]
+    public static void Prefix(BotMover __instance)
+    {
+        Pending = null;
+        Scope = IntPtr.Zero;
+        try
+        {
+            var roster = OrbitSingleton<BotRoster>.Instance;
+            if (roster != null && roster.IsOrbitActive(__instance._owner) && OrbitMoverHandoffFallbackPatch.Pending(__instance) == null)
+            {
+                Scope = __instance.Pointer;
+            }
+        }
+        catch
+        {
+            // Never block the game's own correction because of a lookup error.
+        }
+    }
+
+    [PatchPostfix]
+    public static void Postfix(BotMover __instance, EBotLinkResult __result)
+    {
+        if (Scope == IntPtr.Zero || Scope != __instance.Pointer)
+        {
+            return;
+        }
+        Scope = IntPtr.Zero;
+        var target = Pending;
+        Pending = null;
+        if (__result == EBotLinkResult.superFail && target.HasValue)
+        {
+            __instance.Teleport(target.Value, true);
+        }
+    }
+}
+
+public class NavMeshLinkTeleportPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+        => typeof(BotMover).GetMethod(nameof(BotMover.Teleport));
+
+    [PatchPrefix]
+    public static bool Prefix(BotMover __instance, Vector3 rPosition, ref bool __result)
+    {
+        if (NavMeshLinkScopePatch.Scope == IntPtr.Zero || NavMeshLinkScopePatch.Scope != __instance.Pointer)
+        {
+            return true;
+        }
+        NavMeshLinkScopePatch.Pending = rPosition;
+        __instance.PositionOnWayInner = __instance._owner.Position;
+        __result = true;
+        return false;
+    }
+}
