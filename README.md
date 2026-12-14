@@ -35,7 +35,7 @@ ORBIT 3.5.0 ported to SPT 5.0 (EFT 1.3.5, IL2CPP, BepInEx 6). It keeps ORBIT's b
 
 | Change | What you can notice |
 |---|---|
-| **Shootable padlocks** | Since game 1.3, some doors and crates are shut with a padlock. With ExpandedNavmesh installed, bots open them from the padlock side only. ORBIT never force-unlocks a padlocked door, and loots padlocked crates once they reach them. |
+| **Shootable padlocks** | Since game 1.3, some doors and crates are shut with a padlock. With Pathing Fixes, bots open them from the padlock side only. ORBIT never force-unlocks a padlocked door, and loots padlocked crates once they reach them. |
 | **Multi-step operations** | Saferoom, ZB-013 and KIBA find their 1.3.5 exits, doors and consoles again. When an operation can't be built, the log names the missing objects. |
 | **Looting** | Loot is indexed after it spawns, so bots have loot waypoints again. Containers the game never filled are skipped; airdrops are kept. |
 | **Updates page** | `/orbit/updates` in the web UI lists the port's patch notes, offline too. |
@@ -89,18 +89,19 @@ Distant bots use a lighter simulation to reduce CPU load while continuing suppor
 
 Use the **SPT 5.0** ports of:
 
-- [SAIN](https://sp-mod.com/mod/791/sain-solarints-ai-modifications-full-ai-combat-system-replacement)
 - [BigBrain](https://sp-mod.com/mod/902/bigbrain)
-- ExpandedNavmesh, the 5.0 port of [Waypoints](https://sp-mod.com/mod/827/waypoints-expanded-navmesh) (recommended: it fills navmesh holes and handles shootable padlocks)
+- Pathing Fixes (required): lets bots path through doors once they are unlocked or breached, keeps locked doors and closed switch and exfil gates shut to them, and handles shootable padlocks
 
-> **Highly recommended: [SAIN Personality Mixer](https://github.com/Chazut/SAIN-Personality-Mixer).** This optional SAIN addon lets you set PMC personality chances in F12, regardless of level or gear, for more varied ORBIT behavior.
+> **Recommended: [SAIN](https://sp-mod.com/mod/791/sain-solarints-ai-modifications-full-ai-combat-system-replacement)**, once it is out for SPT 5.0. ORBIT runs without it on 5.0: bots then fight with the game's own AI, and every PMC squad uses the Average personality.
+
+> **With SAIN, highly recommended: [SAIN Personality Mixer](https://github.com/Chazut/SAIN-Personality-Mixer).** This optional SAIN addon lets you set PMC personality chances in F12, regardless of level or gear, for more varied ORBIT behavior.
 
 ### Installation
 
 1. Close the game and SPT server.
 2. Install the dependencies and extract the **complete ORBIT ZIP** into your SPT install folder. Merge the folders.
 3. Start the server, launcher and game.
-4. **Turn SAIN extraction OFF** and save your SAIN preset.
+4. With SAIN: **turn SAIN extraction OFF** and save your SAIN preset.
 5. Open **F12 > ORBIT > Open web config UI**. Start with the **Default** preset, click **Save**, then play a raid.
 
 Local UI: `https://127.0.0.1:6969/orbit`, with the server running. Use your server's address if different.
@@ -170,13 +171,14 @@ Only **ORBIT-controlled bots** follow zones. For regular Scavs, increase **Scavs
 
 | Mod or system | What to know |
 |---|---|
-| **SAIN** | (Required) Turn its extraction OFF when using ORBIT extraction. |
+| **SAIN** | (Recommended, optional on SPT 5.0) Combat AI and PMC personalities. Turn its extraction OFF when using ORBIT extraction. |
 | **[SAIN Personality Mixer](https://github.com/Chazut/SAIN-Personality-Mixer)** | (Highly recommended) Custom PMC personality chances for more varied ORBIT behavior. Optional. |
 | **Spawn & loadout mods** | (Recommended) [ABPS](https://sp-mod.com/mod/2097/abps-acids-bot-placement-system) and [APBS](https://sp-mod.com/mod/1594/apbs-acids-progressive-bot-system) handle spawns/gear independently of ORBIT. |
 | **[Raid Review](https://sp-mod.com/mod/1479/raid-review)** | (Recommended) Replay of routes, objectives, looting and Ghost activity. |
 | **Faction mods** | (Compatible) Per-faction takeover and supported native Ghost behaviour. Some actions require waking. |
 | **Bot Healing Fixes** | (Compatible) Supported medicine routine paused in native Ghost; unchanged while awake. |
 | **PiP Disabler** | (Compatible) Scoped-wake integration, including remote views with Fika. |
+| **Navmesh mods** | (Compatible) ORBIT routes, loots and runs operations on whatever navmesh the raid has loaded, so places a navmesh mod adds become reachable to ORBIT bots. A mod that swaps in its own navmesh must tell Pathing Fixes its agent type (`PathingFixes.PathingApi.SetNavAgentType`). On the stock navmesh some rooms have no navmesh inside: bots open the KIBA doors on Interchange but cannot loot the store. |
 | **Questing Bots, Looting Bots & Phobos** | Incompatible |
 | **Other AI limiters / culling mods** | Incompatible |
 | **Smoothie** | (Not recommended) Reported weird movements and animations. |

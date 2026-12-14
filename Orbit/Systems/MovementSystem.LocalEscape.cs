@@ -10,12 +10,14 @@ namespace Orbit.Systems;
 // Shared by spawn and later travel recovery, so neither can skip an unfinished nearby search.
 internal sealed class LocalEscapeSearch
 {
-    internal bool Active, Complete, HasBest;
-    internal Vector3 Origin, Best;
-    internal float BestDistance, LastUsed, CompletedAt;
-    internal int Cursor, ReferenceCount;
-    internal readonly Vector3[] References = new Vector3[3];
-    internal void Reset() { Active = Complete = HasBest = false; Cursor = ReferenceCount = 0; }
+    internal bool Active, Complete, HasBest, HasWeak;
+    internal Vector3 Origin, Best, Weak;
+    internal float BestDistance, WeakDistance, LastUsed, CompletedAt;
+    // References[0..StrongCount) are places a bot can be sent to (its objective, real waypoints); the rest are
+    // other bodies (humans, another squad's bot), which can stand on a cut-off patch themselves.
+    internal int Cursor, ReferenceCount, StrongCount;
+    internal readonly Vector3[] References = new Vector3[5];
+    internal void Reset() { Active = Complete = HasBest = HasWeak = false; Cursor = ReferenceCount = StrongCount = 0; }
 }
 
 public partial class MovementSystem
@@ -80,6 +82,13 @@ public partial class MovementSystem
             agent.Stuck.LocalEscape.Reset();
             CancelSpawnWaypointSearch(agent);
             Log.Info($"{agent} RESCUE VERIFY: no-progress objective={goal?.Id ?? -1} status={objective?.Status} travelled={progress.Distance:F1}m failures={progress.Failures} retryIn={delay:F0}s");
+            // Why a rescued bot still has nothing to do: the squad's dispatch state, from the bot's side.
+            var squad = agent.Squad;
+            if (squad != null)
+                Log.Info($"{agent} RESCUE VERIFY: squad state {squad} leader={squad.Leader?.Bot?.Profile?.Nickname} leaderAsleep={squad.Leader?.IsDormant} "
+                    + $"squadObjective={squad.Objective.Location?.Id ?? -1} dispatchFailures={squad.ConsecutiveDispatchFailures} "
+                    + $"unreachable={_waypointSystem?.SquadUnreachableCount(squad) ?? -1} completed={squad.CompletedPoiIds.Count} "
+                    + $"memberBlocks={agent.AccessRejectedPoiIds.Count} active={agent.IsActive}");
         }
     }
 
@@ -108,6 +117,8 @@ public partial class MovementSystem
         search.Origin = agent.Position;
         // The objective remains useful when reachable, but it is not the only proof of an onward route.
         if (objective.HasValue) AddEscapeReference(search, objective.Value, true);
+        AddWaypointReferences(search);
+        search.StrongCount = search.ReferenceCount;
         foreach (var human in _humanPlayers)
             if (human?.HealthController is { IsAlive: true }) AddEscapeReference(search, human.Position);
         // Use the nearest sampled external group as another reference. The human can itself be on
@@ -127,15 +138,48 @@ public partial class MovementSystem
         if (nearest != null) AddEscapeReference(search, nearest.Position);
     }
 
+    // SPT 5.0 [2026-12-09]: a landing that only reaches another bot can be one more cut-off patch (Labs: bots hopped
+    // 2-6 m again and again, never getting an objective). The two nearest waypoints 15-60 m away, on about the same
+    // floor, are places the squad can actually be sent to; a landing that reaches one of them is preferred.
+    private readonly List<Vector3> _escapeWaypointRefs = new(2);
+    private void AddWaypointReferences(LocalEscapeSearch search)
+    {
+        // SPT 5.0 [2026-12-09, Interchange raid 36]: the two nearest waypoints can sit inside the same cut-off pocket
+        // as the bot (parking zone 9: a 2 m hop "reached" them and the squad stayed walled in). Use waypoints 40-150 m
+        // away, which lie beyond any such pocket; only when none exist fall back to the 15-60 m band.
+        _escapeWaypointRefs.Clear();
+        NearestWaypointPositions(search.Origin, _escapeWaypointRefs, 2, 40f, 150f);
+        if (_escapeWaypointRefs.Count == 0) NearestWaypointPositions(search.Origin, _escapeWaypointRefs, 2);
+        for (var i = 0; i < _escapeWaypointRefs.Count; i++) AddEscapeReference(search, _escapeWaypointRefs[i], true);
+    }
+
     private bool ClearEscapeLanding(Agent agent, Vector3 point)
     {
         if (DangerZones.IsInside(point) || BotLandingGuard.IsRejected(agent.Bot, point)
-            || agent.Stuck.Recovery.RecentlyRescuedAt(point) || !IsRescueDestinationHidden(point)) return false;
+            || agent.Stuck.Recovery.RecentlyRescuedAt(point) || HopCrossesWall(agent.Position, point)
+            || !IsRescueDestinationHidden(point)) return false;
         if (_recoveryAgents != null)
             foreach (var other in _recoveryAgents)
                 if (other != agent && other?.Player?.HealthController is { IsAlive: true }
                     && (other.Position - point).sqrMagnitude < 1.5f * 1.5f) return false;
         return true;
+    }
+
+    // SPT 5.0 [2026-12-08]: a short rescue hop must not pass through a wall, fence or gate. On Customs a bot jammed
+    // in the open Old Gas gateway was hopped 2 m through it, and players watching the map saw bots teleport through
+    // walls. Same-floor hops up to 9 m (the local escape's range) need a clear line at waist and chest height
+    // through static geometry and doors. Longer rescues and floor changes are left as they were: a ray over that
+    // distance or through a ceiling always hits something.
+    private const float WallCheckRange = 9f;
+    private static int RescueWallMask => LayersMaskController.LowPolyColliderLayerMask
+        | LayersMaskController.HighPolyWithTerrainMask | (1 << LayersMaskController.DoorLayer);
+
+    internal static bool HopCrossesWall(Vector3 from, Vector3 to)
+    {
+        float dx = to.x - from.x, dz = to.z - from.z;
+        if (dx * dx + dz * dz > WallCheckRange * WallCheckRange || Mathf.Abs(to.y - from.y) > 1f) return false;
+        return Physics.Linecast(from + Vector3.up * .9f, to + Vector3.up * .9f, RescueWallMask, QueryTriggerInteraction.Ignore)
+            || Physics.Linecast(from + Vector3.up * 1.4f, to + Vector3.up * 1.4f, RescueWallMask, QueryTriggerInteraction.Ignore);
     }
 
     private EscapeResult TryNearbyEscape(Agent agent, Vector3? objective, out Vector3 destination)
@@ -187,22 +231,33 @@ public partial class MovementSystem
                 else if (!ClearEscapeLanding(agent, point)) rejectedSafety++;
                 else
                 {
-                    var connected = false;
+                    var connected = -1;
                     for (var i = 0; i < search.ReferenceCount; i++)
                     {
+                        // A weak (body-only) landing is already held: only a strong reference can improve on it.
+                        if (i >= search.StrongCount && search.HasWeak) break;
                         _escapePaths++;
-                        if (IsPathComplete(point, search.References[i])) { connected = true; break; }
+                        if (IsPathCompleteForAgent(agent, point, search.References[i])) { connected = i; break; }
                     }
-                    if (!connected) rejectedRoute++;
+                    if (connected < 0) rejectedRoute++;
                     else if (!BotGroundPlacement.TryResolve(agent.Player, point, out _, out _)) rejectedGround++;
                     else
                     {
                         var d = delta.sqrMagnitude;
-                        if (!search.HasBest || d < search.BestDistance)
+                        if (connected < search.StrongCount)
                         {
-                            search.HasBest = true;
-                            search.Best = point;
-                            search.BestDistance = d;
+                            if (!search.HasBest || d < search.BestDistance)
+                            {
+                                search.HasBest = true;
+                                search.Best = point;
+                                search.BestDistance = d;
+                            }
+                        }
+                        else if (!search.HasWeak || d < search.WeakDistance)
+                        {
+                            search.HasWeak = true;
+                            search.Weak = point;
+                            search.WeakDistance = d;
                         }
                     }
                 }
@@ -211,6 +266,7 @@ public partial class MovementSystem
             if (search.Cursor % 8 == 0 && search.HasBest)
             {
                 destination = search.Best;
+                Log.Info($"{agent} RESCUE LANDING: reaches a waypoint or the objective at {destination} strongRefs={search.StrongCount}/{search.ReferenceCount}");
                 return EscapeResult.Found;
             }
         }
@@ -218,6 +274,15 @@ public partial class MovementSystem
         {
             search.Complete = true;
             search.CompletedAt = Time.time;
+            // No landing reaches a place the bot can be sent to: fall back to one that reaches another body,
+            // as before. Only once, so the next search starts from scratch.
+            if (search.HasWeak)
+            {
+                search.HasWeak = false;
+                destination = search.Weak;
+                Log.Info($"{agent} RESCUE LANDING: weak (reaches only another body, no waypoint) at {destination} strongRefs={search.StrongCount}/{search.ReferenceCount}");
+                return EscapeResult.Found;
+            }
         }
         if (sampled > 0)
             Log.Debug($"{agent} local escape search: next={search.Cursor}/{EscapeCandidateCount} sampled={sampled} surface={rejectedSurface} safety={rejectedSafety} route={rejectedRoute} ground={rejectedGround} complete={search.Complete}");

@@ -16,20 +16,20 @@ internal static partial class MagazineReserve
         if (candidate != null) carried.Add(candidate);
         if (equipment == null) return carried;
         foreach (var slotKind in WeaponSlots)
-            if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon weapon && !carried.Contains(weapon)) carried.Add(weapon);
+            if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<Weapon>() is { } weapon && !carried.Contains(weapon)) carried.Add(weapon);
         return carried;
     }
 
     internal static bool IsEssentialPart(Item part, List<Weapon> carried)
     {
-        if (part is Meds || part is ThrowWeap || part.QuestItem) return true;
+        if (part?.TryCast<Meds>() != null || part?.TryCast<ThrowWeap>() != null || part.QuestItem) return true;
         if (part.GetItemComponent<KeyComponent>() != null || part.GetItemComponent<DogtagComponent>() != null) return true;
-        if (part is Magazine magazine)
+        if (part?.TryCast<Magazine>() is { } magazine)
         {
             foreach (var weapon in carried)
                 if (FitsSlot(weapon.GetMagazineSlot(), magazine)) return true;
         }
-        else if (part is Ammo ammo)
+        else if (part?.TryCast<Ammo>() is { } ammo)
         {
             foreach (var weapon in carried)
                 if (SameCaliber(ammo, weapon.AmmoCaliber)) return true;

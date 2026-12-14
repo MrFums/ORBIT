@@ -20,15 +20,15 @@ internal static class NavAgent
     {
         get
         {
-            // ExpandedNavmesh swaps in its own mesh and knows its type; the emptied stock mesh is just as large and
-            // can report another type (Customs: 0 vs 1479372276), so the largest-mesh guess below can pick wrong.
-            // Read on every call, never cached: it is set per raid in ExpandedNavmesh's BotsController.Init prefix.
+            // Pathing Fixes knows the type (any navmesh mod that swaps in its own mesh tells it, PathingApi.SetNavAgentType); an emptied
+            // stock mesh is just as large and can report another type (Customs: 0 vs 1479372276), so the largest-mesh guess below can pick wrong.
+            // Read on every call, never cached: it is set per raid in BotsController.Init prefixes (Pathing Fixes, then any navmesh mod).
             if (!_enLooked)
             {
                 _enLooked = true;
                 try
                 {
-                    _en = System.Type.GetType("ExpandedNavmesh.PadlockApi, ExpandedNavmesh")
+                    _en = System.Type.GetType("PathingFixes.PathingApi, PathingFixes")
                         ?.GetProperty("NavAgentType", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                 }
                 catch

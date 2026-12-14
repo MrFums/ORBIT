@@ -29,6 +29,7 @@ FactoryDrawerTests.Run(Check);
 RaidRetryTests.Run(Check, args);
 ShurikLootTests.Run(Check);
 RecordedRoutesTests.Run(Check);
+AvoidPinnedTests.Run(Check);
 
 var solo = new Scenario();
 var departing = solo.Add(true);

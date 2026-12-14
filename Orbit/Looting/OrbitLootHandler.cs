@@ -234,7 +234,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         try
         {
             CheckSession(ct);
-            EnsureInventoryAvailable(ct);
+            await WaitInventoryAvailableAsync(ct);
             if (!DormantMode)
             {
                 FreezeBotForLootSession();
@@ -453,7 +453,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         }
         else if (container.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(container))
         {
-            // SPT 5.0 port: a padlocked crate. Unlocking it lets ExpandedNavmesh remove the padlock (shot sound from the bot's gun).
+            // SPT 5.0 port: a padlocked crate. Unlocking it lets Pathing Fixes remove the padlock (shot sound from the bot's gun).
             bool opened = await OpenPadlockedAsync(container, ct);
             Log.Info($"PADLOCK LOOT: {Nick} crate={container.Id} state={container.DoorState} opened={opened}");
             if (!opened)
@@ -539,32 +539,32 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
-                if (entry.Item is Weapon w)
+                if (entry.Item?.TryCast<Weapon>() is { } w)
                 {
                     containerWeapons.Add((w, entry.Path));
                     continue;
                 }
-                if (entry.Item is Armor armorItem)
+                if (entry.Item?.TryCast<Armor>() is { } armorItem)
                 {
                     containerArmors.Add((armorItem, entry.Path));
                     continue;
                 }
-                if (entry.Item is Headwear helmetItem)
+                if (entry.Item?.TryCast<Headwear>() is { } helmetItem)
                 {
                     containerHelmets.Add((helmetItem, entry.Path));
                     continue;
                 }
-                if (entry.Item is Vest rigItem)
+                if (entry.Item?.TryCast<Vest>() is { } rigItem)
                 {
                     containerRigs.Add((rigItem, entry.Path));
                     continue;
                 }
-                if (entry.Item is Backpack backpackItem)
+                if (entry.Item?.TryCast<Backpack>() is { } backpackItem)
                 {
                     containerBackpacks.Add((backpackItem, entry.Path));
                     continue;
                 }
-                if (entry.Item is Headphones headsetItem)
+                if (entry.Item?.TryCast<Headphones>() is { } headsetItem)
                 {
                     containerHeadsets.Add((headsetItem, entry.Path));
                     continue;
@@ -846,14 +846,16 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             return;
         }
 
-        var inventoryEquipment = equip as InventoryEquipment;
+        var inventoryEquipment = equip?.TryCast<InventoryEquipment>();
         if (inventoryEquipment == null)
         {
             Log.Warning($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): Item is {equip.GetType().Name}, not InventoryEquipment — drain skipped");
             return;
         }
 
-        var isPmc = corpse.Side == EPlayerSide.Bear || corpse.Side == EPlayerSide.Usec;
+        // SPT 5.0 [2026-12-08]: PMC bodies report Side Savage too; a PMC carries a dogtag, a scav does not.
+        var isPmc = corpse.Side == EPlayerSide.Bear || corpse.Side == EPlayerSide.Usec
+            || inventoryEquipment.GetSlot(EquipmentSlot.Dogtag)?.ContainedItem != null;
         var lootableSlots = isPmc ? CorpseLootableSlotsPmc : CorpseLootableSlotsNonPmc;
         var corpseBelt = PackNStrapCompat.CorpseBelt(inventoryEquipment);
         _currentSourceRoot = inventoryEquipment;
@@ -863,7 +865,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         // is randomised per track for natural variation.
         var visibleOrder = lootableSlots.Where(s => !SearchableCorpseSlots.Contains(s)).OrderBy(_ => Random.value).ToList();
         var searchSlots = lootableSlots.Where(s => SearchableCorpseSlots.Contains(s));
-        if (corpseBelt != null && PackNStrapCompat.CanSearchBelt(inventoryEquipment.Owner as CorpseItemController))
+        if (corpseBelt != null && PackNStrapCompat.CanSearchBelt(inventoryEquipment.Owner?.TryCast<CorpseItemController>()))
             searchSlots = searchSlots.Concat(new[] { EquipmentSlot.ArmBand });
         var searchOrder = searchSlots.OrderBy(_ => Random.value).ToList();
         Log.Debug($"OrbitLootHandler.Corpse({Nick}, {corpse.name}): side={corpse.Side} pmc={isPmc} visibleOrder=[{string.Join(",", visibleOrder)}] searchOrder=[{string.Join(",", searchOrder)}]");
@@ -882,7 +884,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         foreach (var slotKind in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
         {
             var slot = inventoryEquipment.GetSlot(slotKind);
-            if (slot?.ContainedItem is Weapon weaponInSlot)
+            if (slot?.ContainedItem?.TryCast<Weapon>() is { } weaponInSlot)
                 corpseWeapons.Add((slotKind.ToString(), weaponInSlot));
         }
         // Same hoisting for body armor, helmet and rig so they go through the gear swap paths instead of
@@ -918,7 +920,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
-                if (entry.Item is Weapon nestedWeapon)
+                if (entry.Item?.TryCast<Weapon>() is { } nestedWeapon)
                 {
                     corpseWeapons.Add((entry.Path, nestedWeapon));
                     continue;
@@ -955,7 +957,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
             {
                 await LootWorkBudget.Checkpoint(ct);
                 CheckSession(ct);
-                if (slotItems[i].Item is Weapon nestedWeapon)
+                if (slotItems[i].Item?.TryCast<Weapon>() is { } nestedWeapon)
                 {
                     corpseWeapons.Add((slotItems[i].Path, nestedWeapon));
                     continue;
@@ -1425,7 +1427,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         // path is sequenced to make the swap the last BSG op of the session. Container weapons go through
         // equip-only; if no empty slot fits, fall through to the default placement so the weapon lands in the
         // bot's bag instead of being left behind.
-        if (entry.Item is Weapon candidateWeapon)
+        if (entry.Item?.TryCast<Weapon>() is { } candidateWeapon)
         {
             using var body = _bodyGate.Enter(!DormantMode);
             WeaponSwapper.Outcome outcome;
@@ -1629,7 +1631,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         name = item.LocalizedName();
         price = ItemPriceLookup.GetPrice(item);
         pricePerSlot = ItemPriceLookup.GetPricePerSlot(item);
-        if (item is Meds med)
+        if (item?.TryCast<Meds>() is { } med)
         {
             _medicalReserve ??= new MedicalLootReserve();
             string need = _medicalReserve.Needed(inventoryController, med, out medicine);
@@ -1687,10 +1689,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // path).
     private static bool IsBotScav(BotOwner bot)
     {
-        var profile = bot?.Profile;
-        if (profile == null) return false;
-        if (profile.Side != EPlayerSide.Savage) return false;
-        return !profile.WillBeAPlayerScav();
+        // SPT 5.0 [2026-12-08]: PMC bots report Side Savage, so the role decides (they rolled dice like scavs).
+        return Orbit.Helpers.BotTypeUtils.IsBotScav(bot?.Profile);
     }
 
     internal bool HasSpaceForLooseLoot(LootItem loot)
@@ -1700,7 +1700,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         if (inventory == null || loot?.Item == null) return false;
         if (RaidLootPlacement.Find(loot.Item, inventory).Succeeded) return true;
         // Check the actual rearrangement at pickup, outside the spatial search.
-        return inventory.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem is CompoundItem bag
+        return inventory.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>() is { } bag
             && bag.Grids.Any(g => CouldFit(g, loot.Item));
     }
 
@@ -1762,7 +1762,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     {
         await LootWorkBudget.Checkpoint(ct);
         if (item == null) return;
-        if (item is Mod mod && !mod.RaidModdable)
+        if (item?.TryCast<Mod>() is { } mod && !mod.RaidModdable)
         {
             Log.Debug($"  drop non-RaidModdable mod {item.LocalizedName()} at {parentPath} (not detachable in-raid)");
             return;
@@ -1770,7 +1770,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
 
         List<Item> children;
         using (TransitionPerformance.Measure(TransitionPhase.LootPrepare)) children = CollectImmediateChildren(item);
-        var hasGridContents = item is CompoundItem ci
+        var hasGridContents = item?.TryCast<CompoundItem>() is { } ci
                               && ci.Grids != null
                               && ci.Grids.Length > 0
                               && ci.Grids.Any(g => g.Items != null && g.Items.Any());
@@ -1793,11 +1793,13 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     private static List<Item> CollectImmediateChildren(Item item)
     {
         var list = new List<Item>();
-        if (item is CompoundItem compound)
+        if (item?.TryCast<CompoundItem>() is { } compound)
         {
             if (compound.Slots != null)
                 foreach (var slot in compound.Slots)
-                    if (slot?.ContainedItem != null) list.Add(slot.ContainedItem);
+                    // SPT 5.0 [2026-12-08]: a locked slot's item never comes out (soft armour inserts): the move
+                    // failed and counted as "no room" (Customs: an Aramid insert with 34 cells free).
+                    if (slot?.ContainedItem != null && !slot.Locked) list.Add(slot.ContainedItem);
             if (compound.Grids != null)
                 foreach (var grid in compound.Grids)
                     if (grid?.Items != null)
@@ -1811,8 +1813,8 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     // (tactical), and dogtags (quest hand-ins). Smokes / flashes / gas grenades stay on the normal gate.
     private static bool IsValueGateBypass(Item item, out string reason)
     {
-        if (item is Money) { reason = "currency"; return true; }
-        if (item is ThrowWeap throwable && throwable.ThrowType == ThrowWeapType.frag_grenade)
+        if (item?.TryCast<Money>() != null) { reason = "currency"; return true; }
+        if (item?.TryCast<ThrowWeap>() is { } throwable && throwable.ThrowType == ThrowWeapType.frag_grenade)
         {
             reason = "frag grenade";
             return true;
@@ -1908,7 +1910,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
         {
             foreach (var slotKind in new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster })
             {
-                if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon w
+                if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<Weapon>() is { } w
                     && !displaced.Contains(w.Id)
                     && !_postSwapWeapons.Contains(w))
                 {
@@ -1935,7 +1937,7 @@ public partial class OrbitLootHandler : MonoBehaviour, ILootHandler
     {
         var slot = equipment.GetSlot(slotKind);
         var root = slot?.ContainedItem;
-        if (root is not CompoundItem compound || compound.Grids == null || compound.Grids.Length == 0)
+        if (root?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null || compound.Grids.Length == 0)
         {
             if (sb.Length > 0) sb.Append(", ");
             sb.Append($"{label}=none");

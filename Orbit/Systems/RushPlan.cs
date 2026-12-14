@@ -54,6 +54,13 @@ internal sealed partial class RushPlan : IObjectiveWork
     private readonly HashSet<Agent> _roomLooters = new();
     private float _roomIdle;
     private float _bestDoorGap = float.MaxValue;
+    // SPT 5.0 [2026-12-09]: progress of plain partial legs toward the current target (see the leg-arrival check).
+    private Vector3 _legTarget;
+    private bool _legTargetSet;
+    private float _bestLegRemaining = float.MaxValue;
+    private int _legStalls;
+    private const float LegProgressMetres = 2f;
+    private const int MaxLegStalls = 3;
     private float _roomEntryIdle, _roomEntryBestDistance = float.MaxValue;
     private const float RoomEntryStallSeconds = 45f;
     private int _current = -1, _candidate, _best = -1, _visited, _processed, _skipped, _retries, _attempts;
@@ -311,7 +318,33 @@ internal sealed partial class RushPlan : IObjectiveWork
                     return Skip(squad, waypoints, "unreachable");
                 }
             }
-            else _retries = 0;
+            else
+            {
+                // SPT 5.0 [2026-12-09]: a leg that ends no closer to the target than the best so far is not
+                // progress. Resetting the retries on every arrival let a squad cycle partial legs round an
+                // unreachable point until the travel timeout (Customs ZoneGasStation 1: two squads, ~10 min).
+                var legTarget = _inside ? RoomCenter(site) : Position(site);
+                if (!_legTargetSet || (legTarget - _legTarget).sqrMagnitude > 1f)
+                {
+                    _legTarget = legTarget;
+                    _legTargetSet = true;
+                    _bestLegRemaining = float.MaxValue;
+                    _legStalls = 0;
+                }
+                var remaining = Vector3.Distance(_actor.Position, legTarget);
+                if (remaining + LegProgressMetres < _bestLegRemaining)
+                {
+                    _bestLegRemaining = remaining;
+                    _legStalls = 0;
+                }
+                // A recorded route (Reserve fallback) follows a fixed path that may lead away first.
+                else if (!_recorded.Active && ++_legStalls >= MaxLegStalls)
+                {
+                    Log.Info($"RUSH LEG STALL: {squad} kind={Kind} site={site.Name} best={_bestLegRemaining:F1}m current={remaining:F1}m legs={_legStalls}");
+                    return Skip(squad, waypoints, "unreachable");
+                }
+                _retries = 0;
+            }
             return true;
         }
         // A stopped mover may still be on the correct side and within reach.
@@ -662,7 +695,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     {
         SetStatus(squad, _states[_current]); Release(squad, waypoints); _processed++;
         _pointRepair = null; _repairedApproach = _repairedInterior = _stageCustomApproach = false;
-        _bestDoorGap = float.MaxValue;
+        _bestDoorGap = float.MaxValue; _legTargetSet = false;
         _current = -1; _retries = _attempts = 0; _lastDoorRequest = null; ResetRanking();
         _customArrived = _customCampDone = false; _customCampHeld = _customLootHeld = 0;
         _recorded.Reset(); _searchingRecorded = false; _voron = null;
@@ -675,7 +708,7 @@ internal sealed partial class RushPlan : IObjectiveWork
     private bool RetryRecorded(Squad squad, WaypointSystem waypoints)
     {
         Release(squad, waypoints); _route.Reset(); _recorded.ResetSearch(); _approachHistory.Clear();
-        _bestDoorGap = float.MaxValue;
+        _bestDoorGap = float.MaxValue; _legTargetSet = false;
         _retries = _attempts = 0; _lastDoorRequest = null; _elapsed = _roomEntryIdle = 0; _searchingRecorded = false;
         _nextWork = Time.time + 3f; return true;
     }

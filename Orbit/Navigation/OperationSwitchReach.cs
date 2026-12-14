@@ -129,6 +129,22 @@ internal static class OperationSwitchReach
             || !reader && hit.collider.GetComponentInParent<WorldInteractiveObject>() == target
             || reader && hit.collider.GetComponentInParent<InteractiveProxy>()?.Link == target))
             return new(true, "target-collider", point, surface: collider);
-        return new(false, "obstructed", point, hit.collider, collider);
+        // SPT 5.0 [2026-12-08, Interchange KIBA outer door]: the grill door's bars ("Metal", HighPoly layer) are not
+        // under its Door component, so the ray to the grill surface hit the door's own bars and every standing spot
+        // read "obstructed". For a plain door, a blocker overlapping the door surface's bounds (grown by 0.5 m each
+        // side) is the door's own leaf or frame, not something between the bot and the door. The standing-point and
+        // interaction-side checks still hold.
+        if (!reader && collider != null && hit.collider != null && target.TryCast<Door>() != null)
+        {
+            // Plain float maths: interop struct methods such as Bounds.Expand may act on a copy.
+            var own = collider.bounds;
+            var other = hit.collider.bounds;
+            Vector3 ownMin = own.min, ownMax = own.max, otherMin = other.min, otherMax = other.max;
+            if (otherMin.x <= ownMax.x + .5f && otherMax.x >= ownMin.x - .5f
+                && otherMin.y <= ownMax.y + .5f && otherMax.y >= ownMin.y - .5f
+                && otherMin.z <= ownMax.z + .5f && otherMax.z >= ownMin.z - .5f)
+                return new(true, "door-own-geometry", point, hit.collider, collider);
+        }
+        return new(false, $"obstructed hitGap={(hit.point - point).magnitude:F2}m", point, hit.collider, collider);
     }
 }

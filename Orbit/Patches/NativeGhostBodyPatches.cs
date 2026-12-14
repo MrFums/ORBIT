@@ -43,6 +43,16 @@ internal static class NativeGhostBodyPatches
             // SPT 5.0: 1.3.5 has no UpdateLootState (native looting became the async StartLooting). NativeGhostLoot is
             // not Ready on this build, so a bot that loots natively stays awake and never reaches StartLooting asleep.
             Bind(harmony, typeof(PatrolLootPointsData), "ComeToLootPoint");
+            // SPT 5.0 [2026-12-09]: the loot token outlives the loot, so the StartLooting run itself is the signal. Read
+            // from its async state machine's MoveNext (called through IAsyncStateMachine, so never inlined): StartLooting
+            // is inlined into ComeToLootPoint, and a patch on it never ran on the game's path.
+            var lootStep = AccessTools.Method(typeof(PatrolLootPointsData._StartLooting_d__47), "MoveNext", Type.EmptyTypes);
+            if (lootStep != null && NativeShare.SharedWith(lootStep) == 0)
+            {
+                harmony.Patch(lootStep, postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(LootStepPostfix)));
+                NativeGhostLoot.TracksStart = true;
+            }
+            else Log.Warning("NATIVE GHOST: PatrolLootPointsData StartLooting runs not tracked; loot state read from the decision");
             Bind(harmony, typeof(BotDeadBodyWork), "ManualUpdate");
             harmony.Patch(AccessTools.Method(typeof(BotDeadBodyWork), "ManualUpdate", Type.EmptyTypes),
                 postfix: new HarmonyMethod(typeof(NativeGhostBodyPatches), nameof(CorpseUpdatePostfix)));
@@ -171,6 +181,9 @@ internal static class NativeGhostBodyPatches
     private static bool DoorInteractPrefix(BotDoorOpener __instance, Door __0, EInteractionType __1)
         => !NativeGhostSystem.HasSleepers
             || !NativeGhostSystem.HandleDoorOperation(__instance, __0, __1 != EInteractionType.Open, out _);
+
+    private static void LootStepPostfix(PatrolLootPointsData._StartLooting_d__47 __instance)
+        => NativeGhostLoot.Stepped(__instance.__4__this, __instance.__1__state);
 
     private static void LootUpdatePostfix(PatrolLootPointsData __instance, MethodBase __originalMethod)
     {

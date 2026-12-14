@@ -133,6 +133,7 @@ internal static class BotGroundPlacement
     private const float LedgeSafeDrop = 1f;
     private const float LedgeMaxDrop = 1.2f;
     private const float LedgeKneeHeight = 0.35f;
+    private const float LedgeBridgeRadius = 0.2f;
 
     /// <summary>
     /// Support gate for one path-following step: is there walkable floor under the whole span walked
@@ -188,6 +189,15 @@ internal static class BotGroundPlacement
         }
         else if (Physics.CheckSphere(origin, 0.1f, mask, QueryTriggerInteraction.Ignore)) return false;
         else reason = "no-floor";
+        // SPT 5.0 [2026-12-07, Customs Abandoned Plant]: a thin ray drops through a narrow seam between floor colliders
+        // (a door threshold) that the body's capsule walks over. The doorway then became an avoided place and a PMC
+        // stood boxed in by it for over a minute. A sphere that finds floor within a step is a bridged seam, not a ledge.
+        if (Physics.SphereCast(origin, LedgeBridgeRadius, Vector3.down, out var bridge, LedgeProbeHeight + LedgeMaxDrop,
+                mask, QueryTriggerInteraction.Ignore) && feet.y - bridge.point.y <= LedgeStepDown)
+        {
+            reason = null;
+            return false;
+        }
         // A knee-high obstacle between the feet and the probe means the body collides before it steps
         // (a probe inside a mesh wall or pillar has no floor under it, and CheckSphere cannot see it).
         var knee = Vector3.up * LedgeKneeHeight;

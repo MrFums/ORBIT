@@ -12,7 +12,7 @@ internal static class RaidLootPlacement
     {
         var secure = inventory.Inventory.Equipment.GetSlot(EquipmentSlot.SecuredContainer);
         if (secure == null) return false;
-        while (container != null && container is not IItemOwner)
+        while (container != null && container?.TryCast<IItemOwner>() == null)
         {
             if (Orbit.Helpers.Same.Ref(container, secure)) return true;
             if (Orbit.Helpers.Same.Ref(container.ParentItem, inventory.Inventory.Equipment)) break;
@@ -23,15 +23,13 @@ internal static class RaidLootPlacement
 
     internal static bool GoesIntoSecureSlot(IOperationResult op, InventoryController inventory)
     {
-        if (op is SwapResult swap)
+        if (op?.TryCast<SwapResult>() is { } swap)
             return InSecureSlot(swap.To?.Container, inventory) || InSecureSlot(swap.To2?.Container, inventory);
-        var target = op switch
-        {
-            MoveResult move => move.To,
-            MergeResult merge => merge.TargetItem?.CurrentAddress,
-            TransferResult transfer => transfer.TargetItem?.CurrentAddress,
-            _ => null
-        };
+        // SPT 5.0: game-type downcasts need TryCast (a type pattern on an interop wrapper can miss).
+        var target = op?.TryCast<MoveResult>() is { } move ? move.To
+            : op?.TryCast<MergeResult>() is { } merge ? merge.TargetItem?.CurrentAddress
+            : op?.TryCast<TransferResult>() is { } transfer ? transfer.TargetItem?.CurrentAddress
+            : null;
         return InSecureSlot(target?.Container, inventory);
     }
 

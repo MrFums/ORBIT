@@ -32,6 +32,51 @@ navmesh, whose agent type is 1479372276. `Orbit/Helpers/NavAgent.cs` takes the a
 ExpandedNavmesh's patched mesh the emptied stock mesh is just as large and reports type 0, so the largest-mesh guess
 alone could pick wrong.
 
+Padlocked gate (2026-12-08). `OldGasRailGate.Approach` returned `Detour` for any gate neither open nor operable,
+which includes a padlocked one. The route through Pathing Fixes' one-way padlock link was refused on every repath,
+so PMCs spawning behind the gate stood still until the idle-island rescue teleported them over the fence (Customs
+raid: three PMCs at (290, 2, -167), no padlock event all raid). A padlocked, locked gate is now `Walk`: the bot walks
+up, Pathing Fixes pops the padlock and opens the gate. Proven in the next raid: `Saryn reached it from the padlock
+side, unlocking` / `padlock removed, shot sound from Saryn's gun`. Saryn then stood in the open gateway, because the
+shot gate fell back to ORBIT's own link logic. While Pathing Fixes has its link through the doorway
+(`PadlockBridge.HasThroughLink`, `PadlockApi.ThroughLink` by reflection, two-way once open), an open gate is `Walk` too.
+
+Hinge-side jam (2026-12-08). The gateway is 1 m wide and the open leaf (130 degrees) sits on the hinge side. The
+navmesh route's corner through it, (284.25, 3.74, -171.81), is 0.25 m off the middle toward the hinge. Two bots that
+walked the open gate jammed on the leaf and frame (`Outside_Door_Metal_20_R_210-100_COLLIDER` /
+`_BALLISTIC_metalthin`, 0.1-0.4 m) for about 10 s; one was hopped 2 m back by the idle rescue and got through on its
+second try. Within 3 m of the open gate `Approach` now returns `Steer` with the route re-laid through the middle
+(`TrySteer`: 0.8 m out on each side along the gate normal, a 0.30 m capsule clear across, then the rest of the route).
+`MovementSystem.HoldAtRailGate` follows it (`RAIL GATE STEER:` log). A route already through the middle is left alone.
+A bot already jammed in the gateway backs out to the near point first. Not proven yet: in the next raid every steer
+was refused `middle blocked` (a 0.25 m capsule along the middle hits something), so bots still jammed and got through
+late, one after a 2 m rescue hop through the gateway. A refusal now logs the collider it hit
+(`RAIL GATE STEER refused: ... hit= root= leaf= point= bounds=`), throttled to one line per 5 s, for the next raid.
+
+## PMCs treated as bot scavs (2026-12-08)
+
+PMC bots report `Side` Savage on 5.0 (porting guide). Every 4.1 check of the form `Side == Savage &&
+!WillBeAPlayerScav()` counted PMCs as bot scavs:
+- the loot gate (`OrbitLootHandler.IsBotScav`, `LootContainerAction.IsBotScavProfile`): PMCs rolled
+  `scav_loot_chance_pct` per item instead of using the value bar, so they left good loot at random (Customs: a 35,850
+  Tech manual left in a jacket; a PMC took 0 of 5 items from a supply box);
+- the five gear swappers (weapon, armour, rig, backpack, headset): PMCs only equipped into empty slots, never upgraded;
+- the exfil spawn-entry filter (`WaypointSystem.MatchesBotSpawnEntry`): PMCs could pick any exfil;
+- Ghost encounter hostility fallback (`DormancySystem` `IsSavage`): sleeping PMC and scav squads counted as friendly.
+
+`BotTypeUtils.IsScavSide` (Side Savage and role not pmcUSEC/pmcBEAR) and `IsBotScav` (also not a player scav) now
+decide. PMC bodies: a body with a dogtag counts as a PMC (the body's Side is Savage too), so PMC melee stays on the body.
+Before/after on Customs: raid 12, 304 items seen, 115 taken (38%), 168 lost to the dice. Raid 13, PMCs: 107 seen, 62
+taken, 0 dice.
+
+## Smaller loot fixes from the same raids (2026-12-08)
+
+- **Locked slots.** A soft armour insert sits in a locked slot and never comes out. The drain tried it, the move failed
+  and it counted as "no room" (an Aramid insert with 34 cells free). `CollectImmediateChildren` skips locked slots.
+- **Next crate while the inventory settles.** A sweep starts the next container a few frames after the last one
+  closed. The busy inventory aborted the stop as `inventory-pending` and the retry cost several seconds (13 of 81 stops
+  in one raid). `WaitInventoryAvailableAsync` waits up to 1.5 s first.
+
 ## Other port fixes
 
 - Container and loose loot are indexed after the loot spawn. On 5.0 the built-in gather ran before any loot existed,
@@ -108,6 +153,91 @@ alone could pick wrong.
   The unfreeze now returns at once when `AbstractGame.Status` is `Stopping` or `Stopped` (same check as
   `DespawnedPlayerCleanupPatch`). Not yet seen in a raid after the fix (the case comes up in about 1 raid in 7).
 
+## Stuck rescue ignored the bot's own failed edges (2026-12-06)
+
+Seen on Customs: a PMC heading for `ex_customs_scav_rail_port` waded through swamp into a ditch pocket at
+(-50, -16, 84). The NavMesh's only way out crossed an edge at (-52.7, -15.6, 81.4) the body could not walk
+through. ORBIT marked that edge abandoned (6 failed routes, then "no detour exists, route refused"), but the bot
+stood there about 85 s, until the raid ended. Stock 1.3.5 has no navmesh in that ditch; the ExpandedNavmesh rebake
+adds it.
+
+- Cause: the idle rescue and the local escape accept a landing when the NavMesh path from it to the objective
+  (or to a reference) is complete. Every landing inside the pocket passed, because the NavMesh joins the pocket to
+  the map through the abandoned edge. So the rescue had nowhere better to go.
+- Fix (`MovementSystem.IsPathCompleteForAgent`): a landing counts as connected only when its path does not cross
+  one of this bot's avoided places (`AvoidPoints`: abandoned edges and refused ledges, 180 s each). Used by
+  `RescueTeleportToConnectedPoint` and the local escape search (`TryNearbyEscape`).
+- ORBIT's own logging was quiet (`effective=[Warning, Error]`) in that raid, so Info lines such as
+  "idle-island rescue: teleported" were not written. Raid self-tests that check stuck bots need quiet logging off.
+
+## Ledge gate tripped on door thresholds (2026-12-07)
+
+Customs, Abandoned Plant: `LEDGE GATE: no step reason=unsafe-drop probe=(101.94, 1.29, -62.82)` with the bot at
+(101.63, 1.29, -63.14), the same height. The gate's single ray fell through a narrow seam between floor colliders at
+a doorway and hit something more than 0.45 m lower. The doorway became an avoided place, every route out of the
+room crossed it, and the PMC stood there re-planning its airdrop leg every 3 s ("route crosses abandoned edge ...
+no detour exists") for over a minute. That spot was the third-worst stuck spot on Customs in earlier reports
+(34 re-plans).
+
+- Fix (`BotGroundPlacement.IsLedgeAt`): before calling a step a ledge, a 0.2 m sphere is cast down from the same
+  origin. If it finds floor within the 0.45 m step, the seam is one the body's capsule walks over, and the step is
+  allowed. A real ledge has no floor under the sphere either.
+
+## Airdrop leg refused forever (2026-12-08)
+
+Same raid: the PMC's airdrop leg to (122.12, 0.40, -59.14) was handed out again every ~3 s for over a minute
+(`AIRDROP ROUTE ... stage=leg`, never `stage=retry`).
+
+- Cause: an airdrop leg is a Synthetic waypoint, so when the movement refused its route,
+  `GotoObjectiveAction` called `WaypointSystem.DeferRefusedLoot`, which clears the objective. `AirdropApproach`
+  then read "assignment changed", the airdrop was paused, and on resume a new `AirdropApproach` was built with
+  its failure count back at 0. It found the same leg and the loop began again.
+- Fix (`DeferRefusedLoot`): it leaves an order the squad's `AirdropApproach` owns alone. The objective fails as a
+  leg, `AirdropApproach.Retry` counts it and remembers the spot, and after three failures the airdrop is
+  abandoned (`stage=failed`, added to the squad's visited airdrops).
+- Not yet seen in a raid: it needs an airdrop leg whose route crosses an avoided place.
+
+## KIBA outer door never unlocked (2026-12-08)
+
+Interchange: squads on the KIBA operation stopped at the outer grill door (`Shopping_Mall_DesignStuff_00050`,
+(-9.89, 28.24, -33.77)) and the operation ended with `no advancing route`. Two checks refused every standing spot;
+the `heightGap=1.15m` in the route line was not the cause.
+
+- Standing point (`OperationStep.Evaluate`, `MultiStepCatalog.cs`): the nearest floor a bot can reach is 2.25 m
+  from the door's native interaction position on both sides, and the old limit was 2 m, so all 17 complete local
+  routes were refused. The limit is now 2.5 m (`AccessStandingRadius`). The reach check after it still applies:
+  within 4 m of the door surface, the correct side, a clear line.
+- Line of sight (`OperationSwitchReach.CheckSegment`): the grill's bars (`Inside_Door_Metal_08_R_210-110`, HighPoly
+  layer) are not under the door's `Door` component, so the ray to the door surface hit the door's own bars and read
+  `obstructed`. For a plain `Door`, a blocker whose bounds overlap the door surface's bounds (grown 0.5 m each way,
+  plain float maths) now counts as the door's own geometry (`reason=door-own-geometry`). Keycard readers are
+  unchanged. A real obstruction now logs `obstructed hitGap=<m>`.
+- No navmesh change.
+- Raid-proven (Interchange, forced KIBA preset, 2026-12-08): squad 3 passed the outer door (`door-own-geometry`,
+  unlocked then opened) and the inner door (`target-collider`). The squad was dormant (ghost interactions).
+- Awake raid (same day, AI limiter off): squad 0 unlocked and opened both doors with `ghost=False`.
+- Open: no bot loots inside KIBA. The store has no navmesh: the 2026-12-03 NavReach sweep puts the KIBA items 5.9 m
+  from the nearest navmesh, and in both raids the bots stood outside the doorway (x ≈ -9). `UNLOCK LOOT` logged
+  `entry unavailable` then `finished=0 inaccessible=8`, and `Loot area` ends with nothing to take.
+  Decision (2026-12-08): no off-mesh walk. KIBA loot comes from a navmesh mod that covers the store; ORBIT needs no
+  change for that, since it routes on whatever navmesh is loaded (README, "Navmesh mods").
+
+## Awake operators walk up before an interaction (2026-12-08)
+
+An awake operator could start an unlock from up to about 4 m away (KIBA: 2.76 m while walking past the door), which
+a watching player sees as a door unlocking by itself. Interactions run the door's own unlock and open routines; the
+bot does not teleport and has no hand animation.
+
+- `OperationPlan.TryNearbyInteraction`: for an awake operator (not `IsDormant`), "passing within reach" waits until
+  the bot is within 1.5 m flat (`AwakeReach`) of the interaction surface. At "local reach" a farther bot first plans
+  one route (`_closerTried`) with `OperationStep.MaxFlatReach = 1.5` (`CanStand` rejects farther standing points as
+  `awake-reach`). The limit is set before each route search from the current operator, and cleared on a new step, so
+  a ghost or replacement operator never inherits it. Every fallback (no route, failed arrival, arrival at the planned stop) still interacts from where
+  the bot stands, so a bot that cannot get closer still finishes. Ghosts are unchanged.
+- Awake raid: lever 2.14 m (about 1.2 m flat; it is 1.8 m up), inner door 1.66 m (about 1.3 m flat). The outer
+  door went through the `arrival failed` fallback at 2.41 m (about 2.2 m flat): the bot stopped 1 m short of the
+  planned spot at the doorway.
+
 ## Fika 3.0.0 (2026-12-05)
 
 The Fika bridge (`Orbit.Fika`) is built again for Fika 3.0.0 (the IL2CPP build) and embedded in `ORBIT.dll`, as in
@@ -147,3 +277,398 @@ Three operations dropped out on 1.3.5 with "required scene object missing". `Mul
 - Version 4.0.0 (was 3.5.0): the SPT 5.0 port is a full rewrite, so a major bump. `Plugin.cs` `OrbitVersion`/`ReleaseVersion`, `Orbit.Server` `ModMetadata` and csproj.
 - New web UI page `/orbit/updates` (`Web/Pages/Updates.razor`, nav link "Updates"), with the notes in
   `Web/UpdateNotes.cs`. They ship in the DLL, so they show offline. Add an entry there for each new version.
+- 2026-12-09 (user's request): the 4.0.0 notes list only what changed for players since 3.5.0, not things the port
+  broke and then fixed, and say "Ported to SPT 5.0 by Fums". Chazut's releases 1.0.0-3.5.0 are added below it,
+  shortened from his GitHub release notes and CHANGELOG.md, with their release dates.
+
+## Zones on 1.3.5 (2026-12-08)
+
+Checked against the SPT 5.0 location database (the 4.1 database matched ORBIT's tables exactly, so every difference
+below is a game change).
+
+- Built-in zones resolve their position from the live map each raid (`BotZone.CenterOfSpawnPoints`), so moved
+  zones follow on their own. No shipped zone preset names a removed zone.
+- `BuiltinZonePositions.cs` (the web editor's list and map markers) regenerated from the 5.0 `base.json` files. It
+  was missing the new zones (Interchange `ZoneBearCamp`/`ZoneTagilla`, three Labs zones, two Ground Zero zones,
+  Shoreline's two gate towers, Lighthouse `Zone_OldHouse`), still listed four removed Lighthouse zones
+  (`Zone_RoofBeach`, `Zone_RoofContainers`, `Zone_RoofRocks`, `Zone_SniperPeak`), and drew moved zones up to 239 m
+  off (Shoreline `ZoneForestTruck`). The editor could not edit the new zones at all.
+- Interchange: game 1.3.5 ships the 1.0 layout, which ORBIT only knew as the `Interchange@rework` variant (for 4.1
+  rework mods). The stock `Interchange` key now uses that data: zone file (adds `ZoneBearCamp` and two camp zones),
+  client fallback zones, and grid bounds (-433,-442 to 598,426). Lighthouse's plain and rework files were already
+  identical.
+
+## Loot pricing and armour class (4.1 bugs, 2026-12-08)
+
+- **Items priced with their contents.** `ItemPriceLookup.GetPricePerSlot` priced the template alone, so a 120-round
+  5.45 BT ammo box counted 500 roubles a cell and 30-round boxes 1,000: bots skipped them as junk. It now prices the
+  whole stack and everything inside or attached (`GetContentsPrice`: rounds in a box, every round of a loose stack,
+  mods on a loose weapon), as the backpack planner's `CargoValue` already did.
+- **Armour class came from the wrong item (since game 0.14).** The class and durability sit on the plates and soft
+  inserts in an armour's slots; the carrier or helmet shell reports class 0 (1.3.5 data: 6B23, Zhuk-6a, Altyn all
+  `armorClass=0, MaxDurability=0`). `ArmorScorer` read the shell, so every armour scored about the same and swaps came
+  down to price. `ArmorScorer.EffectiveClass` takes the best class among the item and its slot children (plates,
+  inserts, helmet parts; not cargo in rig pockets), and the durability ratio of the weakest best-class part. Scoring
+  weights are unchanged. `RigScorer` uses it for armoured rigs.
+
+Player-style looting (fill-scaled value bar, room clear, loot reach, inventory tetris, magazine unpacking, looted rigs
+as containers, condition rules, `LOOT SUMMARY`) is kept on the `spt5-loot` branch, off this port: the upstream author
+wants ORBIT's looting pace unchanged.
+
+## Item casts on interop wrappers (2026-12-08)
+
+The porting guide records that C# `is` / `as` on game items can miss in game on 1.3.5 (`slot.ContainedItem as
+Weapon` gave null for real guns). ORBIT still had 106 such casts on items, grids, slots, item addresses and
+inventory operation results, including the gates of the backpack planner, magazine reserve, weapon swapper
+current-gun reads, corpse gear routing (`is Armor` / `Headwear` / `Vest` / `Backpack` / `Headphones`) and the armour
+plate walk. Every one now uses `TryCast<T>()`, which gives the same answer wherever `is` works, so
+no working site changes. Two `switch` type patterns (`RaidLootPlacement.GoesIntoSecureSlot`,
+`MagazineReserve.Describe`) became `TryCast` chains. Unity components (`LootItem`, `Corpse`, `Door`) and hands
+controllers were left alone: raids prove those casts work. Harness doubles get a plain `as` shim
+(`tests/PortDoubles/TryCastShim.cs`). Expect code that never ran on 5.0 to run now: weapon swaps that read the
+current gun, magazine reserve and corpse gear routing.
+
+## Bots stuck on doors (2026-12-08)
+
+`STUCK PROBE` (one Info line per stall: next corners, what a body-sized capsule hits toward the next corner, doors
+within 4 m) showed every stall of one Customs raid was a door leaf. Two causes, two fixes in
+`MovementSystem.StuckProbe.cs`, tried in order before the old repath (`MoveRetry`):
+
+1. **Shut door in the way** (`TryOpenBlockingDoor`). The bot pressed against a shut leaf (Abandoned Plant
+   `door_custom_Abandoned_Plant_00005`) until the stuck rescue moved it 6 m. It now opens the door, as for an
+   objective door. Log: `STUCK DOOR OPEN`.
+2. **Open leaf across the walkway** (`TryLeafDetour`). Padlocked doorways that were rebaked (Customs
+   `Tamozhnya_00004`, Dorms `Obshezhitie_00010`) swing open across the path; the bot walked into its own opened leaf
+   and the rescue's 2-8 m move led it back. When the blocker is within 0.8 m (a 0.3 m body cast, then a 0.45 m one
+   for a leaf the path passes half a metre from) and an open door is within 2 m, the bot walks round it: corners
+   and edge midpoints of the blocker's bounds, pushed out 0.45 m, on the navmesh, with a body-sized capsule clear to
+   the point and on to the next corner; the shortest goes in front of the remaining path. Blockers over 3 m across
+   (walls) are left to the router. Log: `LEAF DETOUR`.
+
+3. **Ladder in the path** (`TryAvoidClimb`, tried first). A path whose next corner is 1.5 m+ above and under 1 m
+   across is a ladder or link a bot cannot climb (Customs Abandoned Plant power-station ladder: the bot stood at
+   its foot until the idle-island rescue moved it). The foot becomes an avoided place, as the ledge gate does, and
+   the route is asked again; if the climb was the only way, the walk fails and the objective picks another
+   destination. Log: `CLIMB AVOIDED`.
+
+4. **Solid blocker that is not a door** (`TryAvoidBlocker`, tried last). The navmesh can run through a fence
+   (Customs `Fence_concrete_01_COLLIDER`): a plain repath gave the same path into it. When a body cast hits a
+   near-vertical surface (chest-high ray, normal within 0.3 of flat) within 0.4 m, with no door within 2 m and the
+   spot on the navmesh, the spot becomes an avoided place and the route is asked again; a repeat fails the walk.
+   Stairs, ramps and doorways are never marked. Log: `BLOCKER AVOIDED`.
+
+Every stuck rescue (idle island, spawn island, hard stuck, a ghost's invalid paths) now logs a `STUCK PROBE` with
+`source=` first, so a stuck spot can always be explained from the log.
+
+Raycasts only, once per stall. No navmesh change.
+
+## Rubber-banding at doors: jump log (2026-12-08)
+
+Testers saw awake bots pulled back a step or two at doors and walk the same stretch again. The 1.3.5 navmesh
+link teleport (`NavMeshLinkScopePatch`, see "Navmesh snap-back on stairs") is already held back for ORBIT bots,
+and BSG's soft and hard rescue teleports go through `BotMover.Teleport` / `CastFromPos`, which ORBIT bots do not
+tick (`ManualFixedUpdateSkipPatch`). To find what else moves them, `MovementSystem.JumpWatch.cs` logs any awake
+ORBIT bot that moves further in one tick than it can walk (0.6 m, or 8 m/s times the tick, flat distance):
+`BOT JUMP` with from/to, height change, the nearest door within 3 m and its state, movement status and the stuck,
+escape and door-recovery flags. At most one line a second per bot and 200 a raid. One subtraction per awake bot
+per tick otherwise. Diagnostic only: it changes no behaviour.
+
+## Bots looting "with their minds" after waking (2026-12-08)
+
+A loot session that starts while the bot is a ghost runs data-only: no kneel, no pauses, items move at once. When
+the bot woke mid-session, the session kept running that way in front of the player. `LootContainerAction.Tick`
+now stops such a session when the bot is awake and starts the same target again as an awake session 0.5 s later
+(kneel, look, normal pace). The cancelled session cannot touch the new one (`OwnsSession`). Log: `LOOT WAKE`.
+Each session start also logs `LOOT MODE` (animated or data-only), so raid logs show which kind ran.
+
+Also applies to 4.1: the same code path is in 3.5.0.
+
+## Old Gas gate: the doorway stays shut after the gate opens (finding, 2026-12-08)
+
+Customs raid 18 (`BOT JUMP` and `RAIL GATE STEER refused` lines): with `door_custom_AZS_old_00003` Open at 130, the
+middle of the gateway is blocked by `Outside_Door_Metal_20_R_210-100_COLLIDER` and `..._BALLISTIC_metalthin` (root
+`SBG_Custom_DesignStuff`), bounds 0.2 x 2.1 x 1.0 m centred on the threshold: the shape and place of the shut leaf.
+They are not under the `Door`. The only gap left is at the hinge, which is the hinge jam. Both bot "jumps" at the gate
+were ORBIT's own local-escape rescue (2 m back, then 6 m through to the far side). `OldGasRailGate.Probe.cs` logs every
+collider in the doorway once a raid, the first time the gate is open (`RAIL GATE PROBE`), to find out what that
+collider is before anything is changed.
+
+Probe result (server headless raid, 2026-12-08): the two blockers are direct children of the gate's parent object
+`Outside_Door_Metal_20_R_210-100`, siblings of the leaf `..._door` that carries the `Door`. The leaf's own colliders
+swing with it (open: centre (285.93, -171.40)); the two siblings stay where the shut leaf was (285.41, -172.05). It is a
+second, static copy of the shut leaf in the 1.3.5 prefab, so the open gate stays shut in its middle.
+
+Fix (`OldGasRailGate.StaticLeaf.cs`): once a second, with the rest of the gate, the static copy is turned off while the
+gate is open and back on when it shuts. Only direct children of the leaf's parent named `*_COLLIDER` / `*_BALLISTIC*`,
+not triggers, centred within 0.5 m of the threshold, 1.5–2.6 m high and at most 1.4 m wide are touched. Logged once per
+change: `RAIL GATE: static shut-leaf colliders off (gate open) count=2`. It is also checked when a bot comes up to the gate, since the gate can open between two once-a-second updates (raid 2: one steer refused 42 frames before the switch). Proven in the server headless Customs raid of 2026-12-09: the colliders went off, then a bot steered through the middle (`RAIL GATE STEER ... through the middle`), the first success in any raid. Runs where ORBIT runs (the raid host), so a
+Fika client player still meets the static copy on their own machine.
+
+## ZB-013: the operator stands at the exit and never extracts (2026-12-09)
+
+Server test headless Customs raid (raid 4): a PMC ran the ZB-013 operation. It turned the warehouse power on, unlocked
+the factory door, and the exit went `UncompleteRequirements -> RegularMode`. It then walked to the exit and stood
+there for about 6 minutes (`extract watchdog: deferred ... keeping approach and exit requirements`, 49
+`MULTISTEP FALLBACK ... operator route failed`) until it was killed.
+
+Cause: on 1.3.5 there is no NavMesh inside the ZB-013 trigger (`EXFIL NAV: ex_customs_pmc_zb1013 no interior NavMesh
+point`), so its waypoint is the nearest reachable point outside the trigger. Multi-step (conditional) exits, unlike
+ordinary ones, need `ExfilArrival.IsInside` before the foot extract and before the watchdog's forced despawn, and the
+bot could never be inside.
+
+Fix: `ExfilArrival.IsInside` also counts standing within 1.5 m of the approach point, only for a conditional exit
+(`MultiStepAccess.IsConditional`) whose waypoint has no interior point. The usual foot extract then runs (the exit's own
+8 s). Power, door and exit-status checks are unchanged.
+
+## Rush to an unreachable site cycles legs until the travel timeout (2026-12-09)
+
+Server test headless Customs raid (raid 3): two PMC squads on a Boss rush to `ZoneGasStation 1` (target
+420.47, 1.15, 22.55) never got there. Every route from the south side was partial (`samples=21 partial=21`).
+ORBIT walked a partial leg, arrived 35-54 m from the target, searched again (`attempt=1/3`, `2/3`), took another
+partial leg, and so on. The squads milled round x 400-446, z -10 to -31 for about 10 minutes, until
+`skipped: travel timeout`, with an idle-island rescue every few legs. A third squad started the same rush later.
+
+Cause (4.1 code too): `RushPlan` resets `_retries` to 0 whenever the actor arrives at a partial leg, even
+when that leg got no closer to the target. So the `unreachable` skip after 3 failed searches could never be
+reached while the third search kept finding some leg.
+
+Fix: arriving at a plain partial leg (not a door leg, not a recorded route) resets the retries only when the
+bot ends at least 2 m closer to the target than its best so far for that target. After 3 such legs in a row
+the site is skipped as `unreachable`, which moves the rush on to its next site. Log: `RUSH LEG STALL: ... best=
+current= legs=`. Why the gas station point is unreachable on 1.3.5 is not known (navmesh or point placement).
+
+## Bot boxed in by its own avoided place gets no rescue (2026-12-10)
+
+Server test headless Streets sweep raid (`sweep-tarkovstreets-20261210-1757.log`): scav Никита Затвор ran into
+`Sniper_defence_tarps_02_BALLISTIC_fabric` at (82.71, 3.15, 389.44). The NavMesh runs under the tarp but the bot
+can't walk through it. Soft-stuck, the vault failed, `BLOCKER AVOIDED` made the tarp an avoided place, and from then
+on every route started 0.6 m from it: `route crosses abandoned edge ... no detour exists, route refused` x18 and
+loot routes rejected, from frame 58083 to the raid end at 64524 (about 3 min). No rescue fired.
+
+Causes:
+- Each refusal sets movement Failed, which fails the objective at once. The idle-island rescue only arms while a
+  walk is in progress (objective Moving) or the squad's dispatch fails, so it never armed.
+- Had it armed, `OriginReachesFarWaypoint` (the raid 36 "not stranded" guard) would have skipped it: it used plain
+  `IsPathComplete`, and the NavMesh under the tarp reaches far waypoints.
+
+Fix (`MovementSystem.Avoid.cs`, `MovementSystem.GhostDoorCarve.cs`):
+- A searched refusal (no detour) with the bot within 2 m (horizontal) of the avoided place arms the same paced,
+  supported-landing idle rescue a failed route arms (`TravelProgress`). Log: `AVOID PINNED: ... idle rescue armed`.
+- `OriginReachesFarWaypoint` uses `IsPathCompleteForAgent`: a far route through the bot's own avoided places is not
+  a way out (the rule the rescue landings have used since 2026-12-06).
+Bots with no active avoided place are unaffected. ExtractionHarness `AvoidPinnedTests` (+5 checks). Not raid-proven.
+
+## Weapon promoted after a ghost loot leaves the bot without hands (2026-12-08)
+
+Server headless Customs raid: nidhoeggr took Bot12's primary off its corpse while asleep (ghost loot). ORBIT parked it in
+primary2 (`ghost parked`). After waking, the next awake loot session promoted it (`promoting ... (parked there while
+asleep)`). The game's draw then threw in `ObjectsFactory.CreateItem` (from `FirearmController.CreateController`), Fika's
+`BotFirearmControllerHandler.SendPacket` threw with it, and ORBIT's swap timed out (`tx TIMEOUT after 3000ms,
+fast-forwarding hands controller`). The bot was left with no working hands controller. At the next door it stuck in
+`DoorInteraction`: `DoorInteractState.ManualAnimatorMoveUpdate` threw a NullReferenceException in
+`MovementContext.SetInteractInHands` every frame for the last 2.5 minutes of the raid (5,836 errors). First time this
+path ran in any log (0 in all earlier local raids).
+
+The promotion came 0.5 s after the wake: the "loot wake" fix above restarts the loot at once, and
+`WeaponSwapper.PromotePendingAsync` swapped the gun in hands with no check that the wake had settled. The wake's own
+hands recovery (`GhostHandsRecovery`) waits for the body transition, a ready weapon selector and no running inventory
+operation, and had not run yet (`GhostHandsResync` still set). The exact native cause in `CreateItem` is not proven.
+
+Fixes:
+- `PromotePendingAsync` now promotes only once the wake has settled: wake redraw confirmed (`GhostHandsResync` clear),
+  a hands controller present, body not busy (`GhostBodyTransition.Busy`), weapon selector ready and not changing, no
+  inventory operation running. Otherwise the note stays and a later awake loot session promotes it.
+- `LootHandsRecovery` also redraws when the bot has no hands controller at all (it only handled knife and empty hands),
+  and doesn't wait for the selector's ready flags in that case, since they can't clear without a controller.
+- A swap that times out now logs the hands controller and item left after the fast-forward, to confirm the state
+  if it happens again.
+
+**Not fixed (raid 13, 2026-12-09).** The settle gate did not stop it. FriedEngineer was awake for 1.5 s, the gate
+passed (hands ready, no inventory operation), and the promotion still failed the same way: Fika `SendPacket` NRE,
+`CreateItem` NRE, swap timeout, `hands=none`. The bot then failed every loot retry with `inventory-pending`. The
+timeout logging worked; `LootHandsRecovery` did not redraw. The cause is not timing. Investigation continues below.
+
+**Cause and fix (2026-12-09, raids 14-15 with ORBIT dormancy off as a control).** The bot being asleep had nothing to
+do with it. Two awake bots failed the same way: nektoNick (body active, gun model on its back loaded, firearm in
+hands) and a scav, Юра Непатриот, who was left holding a knife. The failing step is the atomic slot 1 / slot 2
+`ItemManipulator.Swap` when one of the two guns is in hands. On a Fika host the game's hide-and-draw for that swap
+fails (`BotFirearmControllerHandler.SendPacket` and `ObjectsFactory.CreateItem` NREs) and the transaction never
+completes. No awake promotion succeeded in any 5.0 log.
+
+- `WeaponSwapper.ClearHandsForSwapAsync` (called from `SwapInPlaceAsync`): when one of the two guns is in hands, the
+  bot first draws another of its guns (pistol first) through the normal weapon change and waits until it is in hands,
+  ready, and the inventory is idle. Only then does the swap run, so it never moves the gun in hands.
+  `FinalizeWeaponSwapAsync` then draws the main weapon as before. If there is no other gun, or the draw is refused or
+  unconfirmed in 5 s, the swap is skipped. The candidate stays as the secondary, which every caller already
+  handles. Log lines: `... drawn so the swap does not move the gun in hands`, `swap skipped, ...`.
+- The promotion of a gun parked while asleep now always calls Finalize, so a pistol drawn for a refused swap is put
+  away again.
+- `LootHandsRecovery`: after the failed swap, the stuck inventory event blocked the redraw on every tick for the rest
+  of the raid. If the hands hold no firearm, it now waits at most 5 s for a pending inventory event, then redraws
+  (`LOOT HANDS: ... redrawing anyway`). It also logs why it is waiting, and each redraw request at Info.
+- Harnesses: WeaponHandsHarness 18/18 (7 new checks for the hands clearing), LootHandsHarness 46/46 (4 new checks for
+  the bounded wait; they caught the first version restarting the 5 s on every tick).
+- Raid 18 (forced with the RaidTest swap probe, `RaidTest.swaptest.txt`): two awake bots without a pistol got a corpse
+  gun in slot 2 and the swap was skipped; both kept their gun in hands, ready, no pending inventory event at +10 s.
+- Raids 19 and 21 (probe, bots with a pistol): the pistol was drawn and the slot exchange went through cleanly (no
+  pending event, bot ready). But drawing the exchanged gun afterwards hung for good: `RemoveFromHandsEventArgs` of the
+  pistol stuck at `Begin`, inventory blocked, bot left with the pistol. Big Pipe's new main gun was its own spawn
+  secondary, so this is about the exchange, not corpse guns. **So on 5.0 the bot's own slot 1 / slot 2 guns are never
+  exchanged** (`SwapInPlaceAsync`, log `slot 1 / slot 2 exchange skipped`): a better corpse gun stays the secondary.
+  Swaps with a corpse item (holster, primary 2) still run, with the hands cleared first if needed. Raid 22 tests
+  whether a gun moved into slot 2 can be drawn at all (SAIN draws the secondary when the main is empty).
+- Diagnostic: `WeaponSwap(...): promotion state ...` (template, slot view, model, body, hands) before every
+  promotion. Item names are empty on the headless.
+
+**Hung draw after an inventory operation: cause still unknown (2026-12-09, raids 22-25).** The probe drew a gun moved
+into slot 2 from a corpse the normal way (`TryChangeToSlot`, no swap). With ORBIT's `WeaponPrefab.Parent` /
+`ReturnToPool` Harmony patches installed (raid 22), the draw hung like the exchange did: the current gun's
+`RemoveFromHandsEventArgs` stuck at `Begin`, inventory blocked. Built without those two patches (raid 23), both
+corpse-gun draws finished. But raid 25, also without the patches, hung on a draw of the bot's own unmoved pistol right
+after a corpse gun was moved into slot 2. So the patches are not proven to be the cause. They stay, and the change
+that removed them was reverted. Every hang so far came right after an inventory operation on that bot; about half
+of the forced draws hang.
+
+- Kept: `ClearHandsForSwapAsync` (raid 24: swapping with the gun in hands fails without the patches too, the bot is
+  left holding its knife and never recovers) and the slot 1 / slot 2 exchange skip.
+- `LootHandsRecovery`: the early exits (asleep, another layer owns the bot, bot replaced, not active, body inactive)
+  now log their reason once (`recovery waiting: ...`), so a bot whose recovery never runs shows in the log.
+- Raids 26-27 (probe logs every weapon selector call on the probe bot, with its ORBIT/SAIN caller): no second hands
+  change was in flight in any hang; the only call between the inventory going idle and the hang was the draw itself.
+  `Player.FastForwardCurrentOperations()` on a hung bot completes the stuck change (the gun arrives in hands), but
+  the bot's next change hangs the same way. Corpse-gun draws with the patches on: 3 finished, 3 hung; with them off:
+  2 finished, 0 hung. So the patches don't explain it. Three of the four hung bots were scavs woken once, shortly
+  before (unproven pattern). **Open.** Natural cases may exist (raid 12 Extrenz, raid 13 FriedEngineer:
+  `inventory-pending` repeats after a corpse-gun equip).
+
+**Hung draw: cause found, a sleeping body (2026-12-09, raid 38).** The probe now logs each animator and whether the
+body is active. In raid 38 the one hung draw was on a bot whose body ORBIT had put to sleep (`active=False`): its
+arms animator never plays the "put away", so `RemoveFromHandsEventArgs` stays at `Begin`. The two draws on awake
+bodies finished. Raids 19-27 checked again against the squad sleep log: all 5 hung bots with a known squad had their
+squad put to sleep just before the draw; all 6 bots with an awake squad finished. A fast-forward completes one step but
+the next one hangs again because the body is still asleep, which is what raids 26-27 saw.
+
+- `WeaponSwapper.BodyAsleep`: the swap's hands-clearing draw and the finalize redraw are not started on a body that is
+  asleep (`GameObject` inactive). The bot is marked for the wake redraw (`GhostHandsResync`) instead. Log:
+  `WeaponSwap(...): ... draw not started, the body is asleep; redrawn on wake`.
+- `GhostHandsRecovery.FinishStuckChange`: with the body awake, a hands change whose same event stays at the same step
+  for 6 s (a live draw takes about 1 s) is pushed through with `FastForwardCurrentOperations`. It runs at most 3 times
+  per episode. Never during a heal, reload, throw or body transition. Logs: `WAKE HANDS: ... pushed through`, then
+  `WAKE HANDS: ... weapon change finished`.
+- **The slot 1 / slot 2 exchange runs again, as on 4.1** (the user asked for 4.1 behaviour). The skip is removed.
+- Harnesses: WeaponHandsHarness 20/20 (2 new: no draw on an asleep body, wake redraw asked), LootHandsHarness 46/46,
+  ExtractionHarness 1936, MemberAccessHarness 178.
+- Raid 39 (probe, swap mode, Customs): no bot qualified for the probe; no hangs, no ORBIT errors.
+- Raid 40 (probe, swap mode, Customs 25 min): 6 forced corpse-gun swaps, no hang. Two awake bots: the slot 1 / slot 2
+  exchange went through and the new main gun ended in hands, ready, inventory free (as on 4.1). Three bots asleep:
+  `swap draw not started, the body is asleep`, nothing hung, inventory free. One bot exchanged awake and fell asleep
+  before the finalize draw: `main weapon return draw not started`, left holding its pistol, ready, inventory free; its
+  draw on waking wasn't visible in the log (GHOST HANDS is debug-level). Bot mix normal (20 scavs, 17 PMCs, Knight's
+  Goons), no ORBIT error. Raid 41: the probe now reports every wake/sleep and hands change for 15 minutes after a swap,
+  to see that wake redraw.
+
+## Bots stranded next to doors they opened while asleep (2026-12-09)
+
+Labs, Interchange, Customs, Reserve and Woods raids (28-34): every raid had bots hopped 2-6 m again and again by the
+idle-island rescue, never getting an objective (visible step teleports). 41 of 86 of those rescues had an open door
+within 3 m.
+
+Cause (proven in raid with RaidTest's PathProbe, Labs): an open door cuts the NavMesh around its leaf
+(`NavMeshDoorLink.Carver_Opened` carves once the door is Open). A sleeping bot that opened a door and stands in that
+area is left on a sliver: every route from it is partial. It then rejects every loot route, and the rejections are
+kept until it is 5 m from where they were taken. A squad's shared reachability verdicts are taken from the leader's
+spot, so a stranded leader marks the squad's loot unreachable too. The rescue landing only had to reach another bot,
+which can be on a cut-off patch itself.
+
+Fixes (the user asked for all three, "as long as there is no visible drawback"):
+
+- **Ghost door step-out** (`MovementSystem.GhostDoorCarve.cs`): one second after a door a sleeping bot opened has
+  settled, ORBIT checks whether that bot (still asleep, within 4 m) can still reach its walk target or the two nearest
+  waypoints. If not, it steps the bot up to 4 m forward along its own path (or a short ring around it) to the nearest
+  connected spot. Same safety as every rescue: no human within 10 m or in sight of the bot, a hidden landing, no wall
+  crossed. Logs `GHOST DOOR STEP-OUT` or `GHOST DOOR CUT-OFF`.
+- **Route blocks cleared after a rescue** (`MemberWaypointRejections.ClearAfterRescue`, called from
+  `ResetAfterRescue`): route, edge and loot-route rejections taken from the old spot are dropped; door and temporary
+  (claim, inventory) refusals are kept. A rescued squad leader also clears the squad's unreachable verdicts. Logs
+  `RESCUE ROUTES: cleared N`.
+- **Rescue landing must reach a real place** (`MovementSystem.LocalEscape.cs`): the local escape now also references
+  the two nearest waypoints (15-60 m, same floor). A landing that reaches the objective or one of those wins. One that
+  reaches only another bot or a human is used only when no better one exists in the whole search. Logs
+  `RESCUE LANDING: reaches a waypoint` or `RESCUE LANDING: weak`.
+- Diagnostic: a failed rescue verification now logs the squad's dispatch state (`RESCUE VERIFY: squad state`).
+
+- **Far references (raid 36, Interchange):** two scav squads spawned in a walled pocket of the parking garage
+  (zone 9). The two nearest waypoints were inside the same pocket, so 2 m hops "reached" them and the squads stayed
+  walled in. The rescue's waypoint references are now the nearest waypoints 40-150 m away (15-60 m only when none).
+- **No hop when not stranded (raid 36):** a PMC squad that had run out of objectives (8 dispatch failures in a row)
+  was hopped 2 m five times for nothing. The idle-island rescue now first checks whether the bot's own spot reaches a
+  waypoint 40-150 m away; if it does, no hop (logs `IDLE RESCUE: skipped ... not stranded` once).
+- Door checks log every result (`GHOST DOOR CHECK: ... ok / skipped`).
+
+Harnesses: MemberAccess 178 (new rescue-clear checks), Extraction 1936, Navigation 222, LootDispatch 198,
+GrenadeDetour 40.
+
+Raids: 35 Labs: 2 hops, both confirmed at once, no repeat loops (raid 28: hop loops). 36 Interchange (before the
+far-reference and not-stranded changes): 18 hops, 12 of them from the pocket squads and the idle PMC squad.
+Raid 37 Interchange (all changes, Debug logging): 3 hops in the whole raid (raid 36: 18). The idle-island guard
+skipped 4 bots that were not stranded. One spawn-island hop was wrong: a scav leader whose own spot reached a waypoint
+41 m away (his squad had simply run out of objectives) was hopped 1.6 m, because the spawn-island check takes another
+bot as its far reference, and that bot can be cut off itself; the hop then failed its check.
+
+- **Spawn-island guard (2026-12-09):** the spawn-island rescue now runs the same check as the idle-island one before
+  any hop: a spot that reaches a waypoint 40-150 m away is not an island (no hop; the bot is marked as connected).
+
+## Door rubber-banding: static-collider lead disproven (2026-12-09)
+
+The remaining door "rubber-banding" (about one a raid: raids 35, 40, 41) is ORBIT's own local-escape rescue: an awake bot
+stuck at an open door is hopped 2 m past it. The stuck probe named a collider like `Inside_Door_Wood_22_R_210-100_COLLIDER`
+as the blocker, so a static copy of the shut leaf (as on the Old Gas gate) was suspected. RaidTest `DoorLeafProbe`
+(Labs raid 42, Customs raid 43) found such static colliders on 72 and 60 doors, but every one is the door frame: a ray
+through the doorway's middle passes it (0/3 hits). Not a bug in the prefab; nothing changed. The bots are pinned against
+the jamb. The rescue only fires with no human within 10 m or in sight of the bot, so players should not see these hops.
+Raids 42 (Labs) and 43 (Customs, so far): 0 rescue hops.
+
+## Vanilla bots loot asleep again (2026-12-09)
+
+On 1.3.5 a vanilla bot ORBIT doesn't drive was kept awake to loot ("native-loot-active"), and one that had looted once
+stayed awake for the rest of the raid: the game keeps `PatrolLootPointsData._lootingTokenSource` after a loot ends, and
+the port read that as "looting".
+
+- A bot arriving at a loot point while asleep now loots asleep (`NativeGhostLoot.Defer`, an `AsleepLoot` session):
+  unless an item there would be equipped (equipping needs a hands change, which never finishes on an inactive body:
+  then it wakes as before, "native-loot-arrival:<why>"). A session ends when the run ends ("done"), when the bot wakes,
+  or after 60 s ("timeout", wakes it). Logged as `NATIVE GHOST LOOT:` / `NATIVE GHOST LOOT END: <bot> <how>, items A -> B`.
+- "Looting" is now the bot's own `StartLooting` run, followed from its async state machine
+  (`PatrolLootPointsData._StartLooting_d__47.MoveNext` postfix, `NativeGhostBodyPatches.LootStepPostfix`; state -2 =
+  over). `StartLooting` itself is inlined into `ComeToLootPoint`, so a patch on it never ran.
+- A run that makes no progress for 30 s (same await, same place, same item count) counts as stalled, and its bot may
+  sleep: 1.3.5 leaves some runs going for good, with the bot standing at the point awake (Customs loose points 825 and
+  1385, 10 to 17 min, raids 47-48; cause not found).
+- A bot parked at such a point comes back to it every few seconds; its repeat sessions there are not logged.
+
+Customs self-tests, vanilla scavs on: raid 47 (run tracking only) 69 wake refusals for looting; raid 48 (no-step stall)
+35; raid 49 (progress stall) 11, at most 4 for one bot, 0 timeouts, 0 errors; asleep loots took items (46 -> 53,
+39 -> 42, 51 -> 52).
+
+## SAIN is optional (2026-12-12)
+
+4.1 requires SAIN; 5.0 does not, so ORBIT can ship first. Without it, awake bots fight with the game's own AI and PMC squads
+are Average. Nothing changes when SAIN is installed. Every change and the steps to undo it: `SAIN-OPTIONAL.md`.
+
+## Scavs' native loot layer (2026-12-12)
+
+`Plugin.cs` strips the native `LootPatrol` layer through BigBrain by name. On 1.3.5 the scav brain's copy is called
+`LootPatrolExtended`, so scavs kept it (PMC brains still use the old name). `LootPatrolBypassPatch` now keeps it off for
+bots ORBIT controls. Bots ORBIT does not control keep the layer.
+
+## Test results: no SAIN, and first ORBIT profile (2026-12-12)
+
+Headless raids with no player, build of 2026-12-12.
+
+- No SAIN, every bot awake: Reserve (14 deaths), Lighthouse (10), Interchange (6), Woods (3). Every bot with an enemy was in a native fight
+  layer in all but one sample (that one was avoiding danger), rogues and the Goons included. No raiders spawned on Reserve, so raiders are untested.
+- No SAIN, Ghost Mode on: Woods. Every PMC and scav sample in ORBIT's layer, no sleeping bot handed to a native layer.
+- ORBIT's own time, Customs with SAIN, median 16 bots, profiler overhead included: 1.3 and 1.4 ms/frame with every bot awake (two raids),
+  1.6 ms/frame with Ghost Mode on. Ghost Mode saves the game's and SAIN's time, not ORBIT's: p95 frame time 24.5 and 35.1 ms awake, 19.4 ms with it on.
+- Most expensive: `MovementSystem.UpdateMovement` (awake, 0.45 ms), `MovementSystem.Update` (0.16 to 0.24), `GhostWeaponVisuals.Tick`
+  (Ghost Mode, 0.21), `NativeGhostDecisionPatch` (awake, 0.10), the `WaypointSystem` cell search (about 2 ms when it runs).

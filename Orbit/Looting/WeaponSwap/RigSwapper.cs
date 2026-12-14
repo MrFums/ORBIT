@@ -89,7 +89,7 @@ public static class RigSwapper
         var profile = bot.Profile;
         if (profile == null) return Outcome.NotApplicable;
         var nick = profile.Nickname ?? "(no-nick)";
-        var isBotScav = profile.Side == EPlayerSide.Savage && !profile.WillBeAPlayerScav();
+        var isBotScav = Orbit.Helpers.BotTypeUtils.IsBotScav(profile); // SPT 5.0: PMCs report Side Savage
         if (isBotScav) return await TryEquipOnlyAsync(bot, candidate, ct);
 
         var equipment = bot.GetPlayer?.Inventory?.Equipment;
@@ -153,10 +153,10 @@ public static class RigSwapper
     /// </summary>
     private static async Task<bool> TransferRigContentsAsync(BotOwner bot, Item oldRig, Item newRig, string nick, CancellationToken ct)
     {
-        if (oldRig is not CompoundItem oldCompound || oldCompound.Grids == null) return true;
+        if (oldRig?.TryCast<CompoundItem>() is not { } oldCompound || oldCompound.Grids == null) return true;
         var ic = bot.GetPlayer?.InventoryController;
         if (ic == null) return false;
-        var newGrids = newRig is CompoundItem newCompound ? new List<CompoundItem> { newCompound } : null;
+        var newGrids = newRig?.TryCast<CompoundItem>() is { } newCompound ? new List<CompoundItem> { newCompound } : null;
         if (newGrids == null) return false;
 
         var itemsToMove = new List<Item>();

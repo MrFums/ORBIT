@@ -644,10 +644,8 @@ public class LootContainerAction(AgentData dataset, WaypointSystem waypointSyste
 
     private static bool IsBotScavProfile(Agent agent)
     {
-        var profile = agent?.Bot?.Profile;
-        if (profile == null) return false;
-        if (profile.Side != EFT.EPlayerSide.Savage) return false;
-        return !profile.WillBeAPlayerScav();
+        // SPT 5.0 [2026-12-08]: PMC bots report Side Savage, so the role decides.
+        return Orbit.Helpers.BotTypeUtils.IsBotScav(agent?.Bot?.Profile);
     }
 
     /// <summary>
@@ -911,7 +909,7 @@ internal class BotLootState
         }
 
         var cottageSafe = loot is LootableContainer && AtCottageSafe();
-        // SPT 5.0 port: a padlocked crate (ExpandedNavmesh) is opened on arrival by the loot handler.
+        // SPT 5.0 port: a padlocked crate (Pathing Fixes) is opened on arrival by the loot handler.
         if (loot is LootableContainer container && container.DoorState == EDoorState.Locked && !cottageSafe
             && !PadlockBridge.IsPadlocked(container))
         {
@@ -930,6 +928,7 @@ internal class BotLootState
         // Phase-2 dormant looting: the session runs data-only (no animations, delays or equips) when the
         // agent sleeps. Re-set every session — the same handler serves awake sessions later.
         _brain.DormantMode = _agent.IsDormant;
+        Log.Info($"LOOT MODE: {_agent} {(_agent.IsDormant ? "data-only (asleep)" : "animated (awake)")} kind={lootKind} target={_location.Target?.name} retry={_inventoryRetries}");
 
         // Snapshot cumulative looted value so we can tell at the end whether the bot actually pocketed
         // anything (vs. opening the container and skipping everything because items were below the value
@@ -984,6 +983,19 @@ internal class BotLootState
             }
         }
         if (!_started) return;
+
+        // SPT 5.0 fix: a session that began while the bot slept runs data-only (no kneel, no pauses). When the bot
+        // woke mid-session it kept taking items that way in front of the player, looting "with its mind". Stop the
+        // data-only session and start the same target again as an awake session; the session guard (OwnsSession)
+        // keeps the cancelled one from touching the new one.
+        if (_brain.LootTaskRunning && _brain.DormantMode && !_agent.IsDormant)
+        {
+            Log.Info($"LOOT WAKE: {_agent} woke during a ghost loot of {_location.Target?.name}; restarting it awake");
+            _brain.StopLooting();
+            _started = false;
+            _inventoryRetryAt = Time.time + .5f;
+            return;
+        }
 
         // Pickup can destroy or pool the target. Reconcile a completed transfer before inspecting that
         // target, the watchdog or combat flags, so a successful pickup is not turned into a failure.

@@ -7,6 +7,9 @@
     <AssemblyName>Orbit.Server</AssemblyName>
     <Version>4.0.0</Version>
     <RootNamespace>Orbit.Server</RootNamespace>
+    <!-- No PDB and no build paths in the shipped DLL. -->
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
     <!-- SPT 5.0 server root (DLL references + deploy target): the SPT folder from spt-path.txt at the repository
          root (gitignored) + \SPT_Runtime, or -p:SPT_DIR=... -->
     <SPT_DIR Condition=" '$(SPT_DIR)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())\SPT_Runtime</SPT_DIR>

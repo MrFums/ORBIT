@@ -114,6 +114,7 @@ public class Movement
     /// pushing forward through the doorway.</summary>
     public float DoorInteractHoldUntil = -1f;
     internal readonly Orbit.Systems.DoorRecoveryWindow DoorRecovery = new();
+    internal readonly Orbit.Systems.JumpWatchState JumpWatch = new();
     internal float NextDoorCloseGuardLog;
     internal readonly Orbit.Systems.NearbyDoorCache GhostDoors = new();
 
@@ -243,6 +244,7 @@ public class Stuck
     public float IdleRescueSince = -1f; // -1 = not tracking
     public float IdleRescueLastObservedAt = -1f;
     public bool IdleRescueIntent;
+    public bool IdleRescueNotStranded;
     internal readonly Orbit.Systems.LocalEscapeSearch LocalEscape = new();
 
     // Spawn-island rescue: keys off being parked near spawn while unable to path to any other agent, since such a

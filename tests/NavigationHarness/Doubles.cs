@@ -226,7 +226,8 @@ namespace Orbit.Entities
         public Personality Personality = new();
     }
     public partial class Personality { public float SprintPropensity=0.5f; }
-    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled; }
+    public class CampPort { public Agent Looter; public bool Enabled; public CampSitePort Site = new(); public bool Owns(Agent agent) => Enabled;  public CampApproachPort Approach; }
+    public class CampApproachPort { public bool Owned; public bool Owns(Agent agent) => Owned; }
     public class CampSitePort { public Vector3 Position; public Orbit.Settings.CampSiteKind Kind; }
     public enum MovementStatus { Moving,Stopped,Failed }
     public enum MovementUrgency { Low }

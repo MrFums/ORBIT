@@ -14,6 +14,20 @@
       "KillMains": true,
       "BotTypes": null,
       "FloorId": "2nd-floor|3rd-floor"
+    },
+    "ZoneBearCamp": {
+      "Radius": {
+        "Min": 350,
+        "Max": 600
+      },
+      "Force": {
+        "Min": -0.5,
+        "Max": 1.5
+      },
+      "Decay": 1,
+      "KillMains": true,
+      "BotTypes": null,
+      "FloorId": "base"
     }
   },
   "CustomZones": [
@@ -54,6 +68,44 @@
       "KillMains": true,
       "BotTypes": null,
       "FloorId": "3rd-floor"
+    },
+    {
+      "Name": "Camp",
+      "Position": {
+        "x": -122,
+        "y": 237
+      },
+      "Radius": {
+        "Min": 150,
+        "Max": 300
+      },
+      "Force": {
+        "Min": -0.5,
+        "Max": 1
+      },
+      "Decay": 1,
+      "KillMains": true,
+      "BotTypes": null,
+      "FloorId": null
+    },
+    {
+      "Name": "Camp2",
+      "Position": {
+        "x": -327,
+        "y": -52
+      },
+      "Radius": {
+        "Min": 150,
+        "Max": 300
+      },
+      "Force": {
+        "Min": -0.5,
+        "Max": 1
+      },
+      "Decay": 1,
+      "KillMains": true,
+      "BotTypes": null,
+      "FloorId": null
     }
   ],
   "Convergence": {

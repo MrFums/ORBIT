@@ -11,3 +11,13 @@ namespace Orbit.Helpers
             => NavMesh.Raycast(sourcePosition, targetPosition, out hit, areaMask);
     }
 }
+
+// SPT 5.0 [2026-12-10]: ExfilArrival asks MultiStepAccess about the ZB-013 approach-point arrival.
+// No Woods exit here is a conditional multi-step exit.
+namespace Orbit.Systems
+{
+    internal static class MultiStepAccess
+    {
+        internal static bool IsConditional(EFT.Interactive.ExfiltrationPoint exit) => false;
+    }
+}

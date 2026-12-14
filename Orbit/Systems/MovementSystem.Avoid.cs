@@ -11,6 +11,8 @@ public partial class MovementSystem
     private const float LedgeLookaheadSprint = 0.75f;
     private const float DetourRadius = 6f;
     private const float DetourBackoffSeconds = 10f;
+    // A bot this close (horizontally) to the avoided place its refused route runs into is boxed in by it.
+    private const float PinnedAtAvoidRadius = 2f;
     private static readonly float[] DetourAngles = { 90f, -90f, 45f, -45f, 135f, -135f, 180f };
     private static readonly NavMeshPath DetourFirst = new();
     private static readonly NavMeshPath DetourSecond = new();
@@ -79,6 +81,26 @@ public partial class MovementSystem
             // Only a refusal that searched counts as a failed route; repeats inside the backoff do not
             // push the failure history towards the idle-island rescue.
             agent.Movement.Failures.FailedRoute(agent.Position);
+            // SPT 5.0 [2026-12-10, Streets sweep raid]: a scav pinned 0.6 m from a sniper tarp it could not walk
+            // through (an avoided place) had every route refused for the last ~3 min of the raid. Each refusal
+            // failed its objective at once, so the idle-island rescue never saw a walk in progress and never
+            // ran. A bot standing at its own avoided place with no detour is boxed in: feed the same paced,
+            // supported-landing search a failed route feeds (TravelProgress), which only lands on spots whose
+            // routes stay clear of the bot's avoided places.
+            var dx = agent.Position.x - point.x;
+            var dz = agent.Position.z - point.z;
+            if (dx * dx + dz * dz <= PinnedAtAvoidRadius * PinnedAtAvoidRadius)
+            {
+                var stuck = agent.Stuck;
+                if (!stuck.IdleRescueIntent || stuck.IdleRescueSince < 0f)
+                {
+                    stuck.IdleRescueAnchor = agent.Position;
+                    stuck.IdleRescueSince = Time.time - IdleRescueThresholdSeconds;
+                }
+                stuck.IdleRescueLastObservedAt = Time.time;
+                stuck.IdleRescueIntent = true;
+                Log.Info($"{agent} AVOID PINNED: no detour round its own avoided place {point} from {agent.Position}; idle rescue armed");
+            }
         }
         recovery.RefusedDestination(job.Target);
         agent.Movement.Target = job.Target;

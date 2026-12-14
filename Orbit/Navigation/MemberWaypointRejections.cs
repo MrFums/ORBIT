@@ -53,6 +53,20 @@ public sealed class MemberWaypointRejections
         }
         foreach (int id in expired) entries.Remove(id);
     }
+    // SPT 5.0 [2026-12-09]: a rescue hop moves the bot off the spot its route verdicts were taken from. Loot-route
+    // entries only lift once the bot is 5 m from that origin, so a 2-4 m hop left every nearby loot route blocked
+    // and the bot idle on its new spot. Route, edge and loot-route entries are geometry: drop them. Door entries
+    // wait for their door, and temporary ones (claims, inventory) do not depend on where the bot stands.
+    public int ClearAfterRescue()
+    {
+        if (entries.Count == 0) return 0;
+        expired.Clear();
+        foreach (var pair in entries)
+            if (pair.Value.Reason is Reason.Route or Reason.Edge or Reason.LootRoute) expired.Add(pair.Key);
+        foreach (int id in expired) entries.Remove(id);
+        return expired.Count;
+    }
+    public int Count => entries.Count;
     // Claims and inventory eligibility are not evidence of a broken route.
     public bool RejectTemporarily(int id, Vector3 origin, float now)
         => Record(id, origin, now, 1f, 1f, Reason.Temporary);

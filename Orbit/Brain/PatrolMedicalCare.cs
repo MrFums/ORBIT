@@ -73,7 +73,7 @@ internal sealed class PatrolMedicalCare
                 }
                 foreach (var item in _items)
                 {
-                    if (item is Stimulator) continue; // Do not inject a buff just because a limb is damaged.
+                    if (item?.TryCast<Stimulator>() != null) continue; // Do not inject a buff just because a limb is damaged.
                     var kit = item.MedKitComponent;
                     double available = kit?.HpResource ?? item.StackObjectsCount;
                     if (!(available > 0) || double.IsInfinity(available)) continue;
@@ -131,7 +131,7 @@ internal sealed class PatrolMedicalCare
     {
         foreach (var med in _items)
         {
-            if (med is not Stimulator stim || (med.MedKitComponent?.HpResource ?? med.StackObjectsCount) <= 0
+            if (med?.TryCast<Stimulator>() is not { } stim || (med.MedKitComponent?.HpResource ?? med.StackObjectsCount) <= 0
                 || string.IsNullOrEmpty(med.HealthEffectsComponent.StimulatorBuffs)
                 || !agent.Player.HealthController.CanApplyItem(stim, EBodyPart.Chest)) continue;
             foreach (var buff in med.HealthEffectsComponent.BuffSettings)

@@ -139,6 +139,20 @@ public static class BotTypeUtils
     public static bool IsPMC(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.pmcBEAR or WildSpawnType.pmcUSEC;
 
+    /// <summary>
+    /// SPT 5.0 [2026-12-08]: on the scav side. PMC bots report Side Savage on 5.0 (porting guide), so a Savage
+    /// profile whose role is pmcUSEC/pmcBEAR is a PMC. Every 4.1 Side check needs this.
+    /// </summary>
+    public static bool IsScavSide(Profile profile)
+    {
+        if (profile == null || profile.Side != EPlayerSide.Savage) return false;
+        var role = profile.Info?.Settings?.Role;
+        return !(role.HasValue && role.Value.IsPMC());
+    }
+
+    /// <summary>SPT 5.0 [2026-12-08]: an AI scav: scav side, not a PMC (see <see cref="IsScavSide"/>), not a player scav.</summary>
+    public static bool IsBotScav(Profile profile) => IsScavSide(profile) && !profile.WillBeAPlayerScav();
+
     public static bool IsScav(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.assault or WildSpawnType.assaultGroup;
 

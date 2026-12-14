@@ -1531,7 +1531,7 @@ public partial class DormancySystem
             {
                 Key = lead.Player.ProfileId,
                 Label = squad.ToString(),
-                IsSavage = lead.Player.Side == EPlayerSide.Savage,
+                IsSavage = BotTypeUtils.IsScavSide(lead.Player.Profile), // SPT 5.0: PMCs report Side Savage
                 Squad = squad,
             };
             for (var m = 0; m < squad.Members.Count; m++)
@@ -1560,7 +1560,7 @@ public partial class DormancySystem
             {
                 Key = lead.ProfileId,
                 Label = $"vanilla group ({lead.Profile?.Nickname} +{group.Count - 1})",
-                IsSavage = lead.Side == EPlayerSide.Savage,
+                IsSavage = BotTypeUtils.IsScavSide(lead.Profile),
                 VanillaKey = kv.Key,
             };
             for (var m = 0; m < group.Count; m++)
@@ -1656,7 +1656,7 @@ public partial class DormancySystem
             if (!has && player != null)
             {
                 // Thermal goggles are a separate component that BSG's flag ignores.
-                if (player.Inventory?.Equipment?.GetSlot(EquipmentSlot.Headwear)?.ContainedItem is CompoundItem headwear)
+                if (player.Inventory?.Equipment?.GetSlot(EquipmentSlot.Headwear)?.ContainedItem?.TryCast<CompoundItem>() is { } headwear)
                 {
                     foreach (var _ in headwear.GetItemComponentsInChildren<ThermalVisionComponent>())
                     {
@@ -1665,7 +1665,7 @@ public partial class DormancySystem
                     }
                 }
                 // Thermal / NV scope on the weapon in hand (BSG's "special scopes").
-                if (!has && FightWeaponOf(bot) is Weapon weapon)
+                if (!has && FightWeaponOf(bot)?.TryCast<Weapon>() is { } weapon)
                 {
                     foreach (var sight in weapon.GetItemComponentsInChildren<SightComponent>(false))
                     {
@@ -1702,7 +1702,7 @@ public partial class DormancySystem
         var range = DefaultKillRange;
         try
         {
-            if (FightWeaponOf(p.AIData?.BotOwner) is Weapon weapon)
+            if (FightWeaponOf(p.AIData?.BotOwner)?.TryCast<Weapon>() is { } weapon)
             {
                 range = Mathf.Max(25f, weapon.Template.bEffDist);
                 var ammo = weapon.CurrentAmmoTemplate;
@@ -2290,7 +2290,7 @@ public partial class DormancySystem
     {
         try
         {
-            return profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item as Weapon;
+            return profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId)?.HandsController?.Item?.TryCast<Weapon>();
         }
         catch
         {
@@ -2332,7 +2332,7 @@ public partial class DormancySystem
         {
             var player = profileId == null ? null : _gameWorld.GetAlivePlayerByProfileID(profileId);
             var nick = player?.Profile?.Nickname ?? "?";
-            var weapon = player?.HandsController?.Item is Weapon w ? w.LocalizedName() : "(nothing in hands)";
+            var weapon = player?.HandsController?.Item?.TryCast<Weapon>() is { } w ? w.LocalizedName() : "(nothing in hands)";
             var bank = PickGhostBank(sound);
             return $"{nick} firing {weapon}: {(sound.IsAutoWeapon ? "auto" : "semi/bolt")}, " +
                    $"{(sound.IsSilenced ? "suppressed" : "unsuppressed")}, bank '{(bank != null ? bank.name : "none")}'" +

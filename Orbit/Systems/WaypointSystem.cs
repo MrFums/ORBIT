@@ -2385,6 +2385,21 @@ public partial class WaypointSystem
     // Empirically 12m covers any reasonable Tarkov room.
     private const float LockedDoorDetectionRadius = 12f;
 
+    /// <summary>Appends every waypoint whose grid cell overlaps the square of half-width <paramref name="radius"/>
+    /// around <paramref name="pos"/> (callers filter by exact distance).</summary>
+    internal void CollectWaypointsNear(Vector3 pos, float radius, List<Waypoint> into)
+    {
+        if (_cells == null) return;
+        var min = WorldToCell(pos - new Vector3(radius, 0f, radius));
+        var max = WorldToCell(pos + new Vector3(radius, 0f, radius));
+        for (var x = Mathf.Max(0, min.x); x <= Mathf.Min(_cells.GetLength(0) - 1, max.x); x++)
+            for (var y = Mathf.Max(0, min.y); y <= Mathf.Min(_cells.GetLength(1) - 1, max.y); y++)
+                into.AddRange(_cells[x, y].Waypoints);
+    }
+
+    internal int SquadUnreachableCount(Squad squad)
+        => squad != null && _squadUnreachable.TryGetValue(squad.Id, out var set) ? set.Count : 0;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsSquadKnownUnreachable(Squad squad, int locId)
     {
@@ -2613,7 +2628,7 @@ public partial class WaypointSystem
         if (leader == null) return true;
 
         // Scavs aren't filtered by spawn entry in BSG.
-        if (leader.Profile?.Info?.Side == EPlayerSide.Savage) return true;
+        if (BotTypeUtils.IsScavSide(leader.Profile)) return true; // SPT 5.0: PMCs report Side Savage
 
         var eligible = exfil.EligibleEntryPoints;
         var exfilUnrestricted = eligible == null || eligible.Length == 0;
@@ -2780,7 +2795,7 @@ public partial class WaypointSystem
                 return ItemPriceLookup.GetPrice(li.Item);
             }
             if (loc.Target is LootableContainer container
-                && container.ItemOwner?.RootItem is SearchableItem searchable)
+                && container.ItemOwner?.RootItem?.TryCast<SearchableItem>() is { } searchable)
             {
                 var sum = 0f;
                 var grids = searchable.Grids;
@@ -2814,7 +2829,7 @@ public partial class WaypointSystem
         if (loc.Target == null) return 0f;
         if (loc.Target is LootItem li && li.Item != null) return 1f;
         if (loc.Target is LootableContainer container
-            && container.ItemOwner?.RootItem is SearchableItem searchable)
+            && container.ItemOwner?.RootItem?.TryCast<SearchableItem>() is { } searchable)
         {
             var count = 0;
             var grids = searchable.Grids;

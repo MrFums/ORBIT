@@ -30,24 +30,26 @@ public static class BuiltinZonePositions
         },
         ["factory4_day"] = new()
         {
-            ["BotZone"] = (9.6f, 8.4f),
+            ["BotZone"] = (12.9f, 6.0f),
         },
         ["factory4_night"] = new()
         {
-            ["BotZone"] = (9.6f, 8.4f),
+            ["BotZone"] = (12.9f, 6.0f),
         },
         ["Interchange"] = new()
         {
+            ["ZoneBearCamp"] = (490.9f, 121.2f),
             ["ZoneCenter"] = (47.4f, -68.9f),
             ["ZoneCenterBot"] = (9.9f, -26.5f),
             ["ZoneGoshan"] = (-128.7f, -60.3f),
             ["ZoneIDEA"] = (-48.9f, -237.5f),
-            ["ZoneIDEAPark"] = (175.7f, -262.6f),
+            ["ZoneIDEAPark"] = (175.5f, -262.3f),
             ["ZoneOLI"] = (-37.4f, 120.7f),
             ["ZoneOLIPark"] = (-27.1f, 77.3f),
-            ["ZonePowerStation"] = (-219.1f, -268.6f),
+            ["ZonePowerStation"] = (-228.0f, -352.8f),
             ["ZoneRoad"] = (264.5f, 27.7f),
-            ["ZoneTrucks"] = (-157.0f, 155.7f),
+            ["ZoneTagilla"] = (-162.6f, -143.0f),
+            ["ZoneTrucks"] = (-176.5f, 151.9f),
         },
         // Interchange Rework (LennoxP90), from the mod's own spawn data: the vanilla zones plus the two the
         // 1.0 layout adds (BEAR camp, Tagilla's yard). Keyed on the variant id the client reports.
@@ -68,11 +70,14 @@ public static class BuiltinZonePositions
         },
         ["laboratory"] = new()
         {
-            ["BotZoneBasement"] = (-166.2f, -384.4f),
-            ["BotZoneFloor1"] = (-213.6f, -353.4f),
-            ["BotZoneFloor2"] = (-189.4f, -334.7f),
-            ["BotZoneGate1"] = (-170.7f, -224.9f),
-            ["BotZoneGate2"] = (-233.5f, -450.3f),
+            ["BotZoneArmory"] = (-173.1f, -365.9f),
+            ["BotZoneBasement"] = (-170.9f, -380.2f),
+            ["BotZoneFloor1"] = (-214.6f, -354.3f),
+            ["BotZoneFloor2"] = (-189.0f, -331.2f),
+            ["BotZoneGate1"] = (-166.8f, -253.1f),
+            ["BotZoneGate2"] = (-234.8f, -421.4f),
+            ["BotZoneGreenOffice"] = (-262.7f, -343.5f),
+            ["BotZoneUnderground"] = (-195.6f, -330.9f),
         },
         ["Lighthouse"] = new()
         {
@@ -81,14 +86,11 @@ public static class BuiltinZonePositions
             ["Zone_Chalet"] = (-103.8f, -55.1f),
             ["Zone_Containers"] = (-61.7f, -833.2f),
             ["Zone_DestroyedHouse"] = (56.0f, 313.5f),
-            ["Zone_Hellicopter"] = (-87.1f, -590.4f),
+            ["Zone_Hellicopter"] = (-81.3f, -591.9f),
             ["Zone_Island"] = (357.9f, 543.5f),
             ["Zone_LongRoad"] = (37.7f, -15.6f),
+            ["Zone_OldHouse"] = (-289.1f, -348.9f),
             ["Zone_Rocks"] = (-118.6f, 164.0f),
-            ["Zone_RoofBeach"] = (29.9f, -612.1f),
-            ["Zone_RoofContainers"] = (-95.6f, -736.4f),
-            ["Zone_RoofRocks"] = (-186.0f, -664.4f),
-            ["Zone_SniperPeak"] = (-64.9f, 455.2f),
             ["Zone_TreatmentBeach"] = (63.8f, -614.8f),
             ["Zone_TreatmentContainers"] = (-101.4f, -747.1f),
             ["Zone_TreatmentRocks"] = (-188.6f, -663.2f),
@@ -107,12 +109,14 @@ public static class BuiltinZonePositions
         ["Sandbox"] = new()
         {
             ["ZoneSandSnipeCenter"] = (104.5f, 107.5f),
+            ["ZoneSandSnipeCenter2"] = (61.6f, 133.8f),
+            ["ZoneSandbox"] = (74.2f, 86.1f),
         },
         ["Sandbox_high"] = new()
         {
             ["ZoneSandSnipeCenter"] = (104.5f, 107.5f),
             ["ZoneSandSnipeCenter2"] = (61.6f, 133.8f),
-            ["ZoneSandbox"] = (74.2f, 86.1f),
+            ["ZoneSandbox"] = (75.6f, 89.0f),
         },
         ["Shoreline"] = new()
         {
@@ -121,8 +125,10 @@ public static class BuiltinZonePositions
             ["ZoneBusStation"] = (-106.8f, -0.2f),
             ["ZoneForestGasStation"] = (-96.9f, 243.0f),
             ["ZoneForestSpawn"] = (154.3f, -259.7f),
-            ["ZoneForestTruck"] = (37.9f, -177.3f),
+            ["ZoneForestTruck"] = (-160.7f, -44.9f),
             ["ZoneGasStation"] = (-193.0f, 394.2f),
+            ["ZoneGateTowerLeft"] = (-950.8f, 393.7f),
+            ["ZoneGateTowerRight"] = (-988.2f, 376.4f),
             ["ZoneGreenHouses"] = (153.3f, 120.0f),
             ["ZoneIsland"] = (215.9f, 438.8f),
             ["ZoneMeteoStation"] = (-499.9f, 231.2f),
@@ -139,7 +145,7 @@ public static class BuiltinZonePositions
         },
         ["TarkovStreets"] = new()
         {
-            ["ZoneCarShowroom"] = (98.4f, 328.1f),
+            ["ZoneCarShowroom"] = (85.4f, 297.8f),
             ["ZoneCard1"] = (92.0f, -47.6f),
             ["ZoneCinema"] = (-148.2f, 409.5f),
             ["ZoneClimova"] = (-137.9f, -53.3f),
@@ -152,7 +158,7 @@ public static class BuiltinZonePositions
             ["ZoneHotel_2"] = (-123.0f, 109.4f),
             ["ZoneMvd"] = (-255.5f, 138.6f),
             ["ZoneSW00"] = (207.3f, 119.0f),
-            ["ZoneSW01"] = (85.4f, 146.3f),
+            ["ZoneSW01"] = (74.1f, 140.1f),
             ["ZoneSnipeBuilding"] = (-24.7f, 228.1f),
             ["ZoneSnipeCarShowroom"] = (56.8f, 303.6f),
             ["ZoneSnipeCard"] = (50.2f, -17.9f),
@@ -175,7 +181,7 @@ public static class BuiltinZonePositions
             ["ZoneScavBase2"] = (197.8f, -719.2f),
             ["ZoneStoneBunker"] = (-285.1f, -428.9f),
             ["ZoneUsecBase"] = (298.0f, -490.7f),
-            ["ZoneWoodCutter"] = (50.7f, -113.3f),
+            ["ZoneWoodCutter"] = (18.7f, -186.4f),
         },
     };
 

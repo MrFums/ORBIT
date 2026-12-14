@@ -16,6 +16,8 @@ internal static class LootHandsRecovery
         {
             agent.LootHandsAttempts = 0;
             agent.LootHandsRetryAt = Time.time;
+            agent.LootHandsBlockedSince = -1f;
+            agent.LootHandsBlockReason = null;
             Log.Debug($"LOOT HANDS: {agent} reconciliation queued");
         }
         agent.LootHandsPending = true;
@@ -25,23 +27,37 @@ internal static class LootHandsRecovery
     {
         // The hands of a bot another layer took (SAIN's combat layer, a heal layer) are that layer's: the
         // reconciliation waits until ORBIT owns the body again (LootActorGuard.OrbitOwnsBody).
-        if (!agent.LootHandsPending || agent.IsDormant || !agent.IsActive || Time.time < agent.LootHandsRetryAt) return;
+        if (!agent.LootHandsPending || Time.time < agent.LootHandsRetryAt) return;
         agent.LootHandsRetryAt = Time.time + .5f;
         var bot = agent.Bot;
         var player = agent.Player;
-        if (!LootActorGuard.IsCurrent(bot, player) || bot.BotState != EBotState.Active
-            || !bot.gameObject.activeInHierarchy) return;
+        // Logged once per reason (Blocked); these waits are unbounded by design.
+        if (Blocked(agent, agent.IsDormant ? "asleep" : !agent.IsActive ? "another layer owns the bot"
+            : !LootActorGuard.IsCurrent(bot, player) ? "bot replaced" : bot.BotState != EBotState.Active ? "bot not active"
+            : !bot.gameObject.activeInHierarchy ? "body inactive" : null))
+            return;
         try
         {
-            // Cancellation only releases the waiter, not EFT/Fika's pending transaction.
-            if (agent.LootHandler?.LootTaskRunning == true || agent.LootHandler?.CanEnterGhost == false
-                || GhostBodyTransition.Busy(player) || bot.Medecine?.Using == true
-                || bot.WeaponManager?.Reload?.Reloading == true || bot.WeaponManager?.Grenades?.ThrowindNow == true)
-                return;
-            foreach (var operation in player.InventoryController.SelectEvents<ItemEventArgs>()) return;
-            var selector = bot.WeaponManager?.Selector;
-            if (selector == null || !selector.IsWeaponReady || selector.IsChanging) return;
             var hands = player.HandsController;
+            // Cancellation only releases the waiter, not EFT/Fika's pending transaction.
+            if (Blocked(agent, agent.LootHandler?.LootTaskRunning == true ? "loot task running"
+                : agent.LootHandler?.CanEnterGhost == false ? "loot handler busy"
+                : GhostBodyTransition.Busy(player) ? "body busy"
+                : bot.Medecine?.Using == true ? "healing"
+                : bot.WeaponManager?.Reload?.Reloading == true ? "reloading"
+                : bot.WeaponManager?.Grenades?.ThrowindNow == true ? "throwing" : null))
+                return;
+            // SPT 5.0 [2026-12-09]: a weapon swap that timed out on a Fika host left its inventory event pending for the
+            // rest of the raid, with the bot holding nothing or a knife (raids 13, 15). Waiting for that event forever
+            // meant never redrawing. Without a firearm in hands, stop waiting for it after 5 s.
+            var eventPending = false;
+            foreach (var operation in player.InventoryController.SelectEvents<ItemEventArgs>()) { eventPending = true; break; }
+            var noFirearm = hands is not Player.FirearmController;
+            if (eventPending && Blocked(agent, "inventory event pending", noFirearm ? 5f : float.MaxValue)) return;
+            if (!eventPending) Unblocked(agent);
+            var selector = bot.WeaponManager?.Selector;
+            // With no controller the selector's ready flags can't clear on their own: don't wait for them.
+            if (selector == null || (hands != null && (!selector.IsWeaponReady || selector.IsChanging))) return;
             // Respect medical/grenade/unknown controllers, firing, reloads and underbarrel actions.
             if (hands is Player.FirearmController firearm)
             {
@@ -56,7 +72,9 @@ internal static class LootHandsRecovery
                         return;
                     }
             }
-            else if (hands is not Player.KnifeController && hands is not Player.EmptyHandsController) return;
+            // No controller at all: a draw that failed natively (ObjectsFactory.CreateItem) can leave none, and the bot
+            // then throws in DoorInteractState every frame at the next door. A redraw is the way back.
+            else if (hands != null && hands is not Player.KnifeController && hands is not Player.EmptyHandsController) return;
             if (agent.LootHandsAttempts >= 3)
             {
                 agent.LootHandsPending = false;
@@ -65,10 +83,10 @@ internal static class LootHandsRecovery
             }
             selector.UpdateWeaponsList();
             var target = selector._mainWeapon;
-            if (player.Inventory.Equipment.GetSlot(target)?.ContainedItem is not Weapon)
+            if (player.Inventory.Equipment.GetSlot(target)?.ContainedItem?.TryCast<Weapon>() == null)
                 foreach (var slot in Slots)
-                    if (player.Inventory.Equipment.GetSlot(slot)?.ContainedItem is Weapon) { target = slot; break; }
-            if (player.Inventory.Equipment.GetSlot(target)?.ContainedItem is not Weapon)
+                    if (player.Inventory.Equipment.GetSlot(slot)?.ContainedItem?.TryCast<Weapon>() != null) { target = slot; break; }
+            if (player.Inventory.Equipment.GetSlot(target)?.ContainedItem?.TryCast<Weapon>() == null)
             {
                 agent.LootHandsPending = false;
                 Log.Debug($"LOOT HANDS: {agent} no owned firearm to restore");
@@ -77,7 +95,7 @@ internal static class LootHandsRecovery
             agent.LootHandsAttempts++;
             agent.LootHandsRetryAt = Time.time + 5f;
             bool accepted = selector.TryChangeToSlot(target, true);
-            Log.Debug($"LOOT HANDS: {agent} redraw requested slot={target} accepted={accepted} attempt={agent.LootHandsAttempts}");
+            Log.Info($"LOOT HANDS: {agent} redraw requested slot={target} accepted={accepted} attempt={agent.LootHandsAttempts} hands={(hands == null ? "none" : hands.GetType().Name)}");
             // Confirmation on a later tick, never from a request acknowledgement.
         }
         catch (System.Exception e)
@@ -86,6 +104,30 @@ internal static class LootHandsRecovery
             if (++agent.LootHandsAttempts >= 3) agent.LootHandsPending = false;
             Log.Warning($"LOOT HANDS: {agent} recovery deferred: {e.Message}");
         }
+    }
+
+    // True while the reason holds and has held for less than `limit` seconds. Logs each new reason once.
+    private static bool Blocked(Agent agent, string reason, float limit = float.MaxValue)
+    {
+        // No reason: not blocked here. The timer is cleared only when nothing blocks (Unblocked), so a pending event's
+        // 5 s are not restarted by the other checks on every tick.
+        if (reason == null) return false;
+        if (agent.LootHandsBlockReason != reason)
+        {
+            agent.LootHandsBlockReason = reason;
+            agent.LootHandsBlockedSince = Time.time;
+            Log.Info($"LOOT HANDS: {agent} recovery waiting: {reason}");
+        }
+        if (Time.time - agent.LootHandsBlockedSince < limit) return true;
+        Log.Info($"LOOT HANDS: {agent} {reason} for {Time.time - agent.LootHandsBlockedSince:F0}s with no firearm in hands, redrawing anyway");
+        agent.LootHandsBlockedSince = Time.time;
+        return false;
+    }
+
+    private static void Unblocked(Agent agent)
+    {
+        agent.LootHandsBlockReason = null;
+        agent.LootHandsBlockedSince = -1f;
     }
 
     private static readonly EquipmentSlot[] Slots =

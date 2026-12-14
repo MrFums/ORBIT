@@ -16,7 +16,7 @@ internal static class PackNStrapCompat
     {
         if (!Chainloader.PluginInfos.ContainsKey(PluginId)) return null;
         var item = equipment?.GetSlot(EquipmentSlot.ArmBand)?.ContainedItem;
-        if (item is not CompoundItem) return null;
+        if (item?.TryCast<CompoundItem>() == null) return null;
         for (var type = item.GetType(); type != null; type = type.BaseType)
             if (type.FullName == "PackNStrap.Core.Items.CustomBeltItemClass") return item;
         return null;
@@ -32,22 +32,22 @@ internal static class PackNStrapCompat
 
     internal static Item ProtectedBelt(Item root)
     {
-        if (root is not InventoryEquipment equipment) return null;
+        if (root?.TryCast<InventoryEquipment>() is not { } equipment) return null;
         var belt = CorpseBelt(equipment);
-        return belt != null && !CanSearchBelt(equipment.Owner as CorpseItemController) ? belt : null;
+        return belt != null && !CanSearchBelt(equipment.Owner?.TryCast<CorpseItemController>()) ? belt : null;
     }
 
     // A co-op player can move a queued item into the belt during the bot's search delay.
     internal static bool TakesProtectedItem(IOperationResult operation)
     {
         if (!Chainloader.PluginInfos.ContainsKey(PluginId)) return false;
-        if (operation is SwapResult swap) return IsProtected(swap.Item) || IsProtected(swap.Item2);
-        return operation is IItemOperationResult pickup && IsProtected(pickup.Item);
+        if (operation?.TryCast<SwapResult>() is { } swap) return IsProtected(swap.Item) || IsProtected(swap.Item2);
+        return operation?.TryCast<IItemOperationResult>() is { } pickup && IsProtected(pickup.Item);
     }
 
     internal static bool IsProtected(Item item)
     {
-        if (item?.Owner is not CorpseItemController owner || owner.RootItem is not InventoryEquipment equipment)
+        if (item?.Owner?.TryCast<CorpseItemController>() is not { } owner || owner.RootItem?.TryCast<InventoryEquipment>() is not { } equipment)
             return false;
         var belt = equipment.GetSlot(EquipmentSlot.ArmBand)?.ContainedItem;
         if (belt == null || !(Orbit.Helpers.Same.Ref(item, belt) || item.IsChildOf(belt))) return false;

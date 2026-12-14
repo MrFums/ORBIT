@@ -59,6 +59,28 @@ public class ExfilLayerBypassPatch : ModulePatch
     }
 }
 
+/// <summary>
+/// Disables BSG's LootPatrol for ORBIT bots. 4.1 strips the layer by name through BigBrain; 1.3.5 renamed it
+/// ("LootPatrolExtended"), and BigBrain misses layers the game adds after the brain's Activate. Bots ORBIT does not
+/// control keep the layer.
+/// </summary>
+public class LootPatrolBypassPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(LootPatrolLayer), nameof(LootPatrolLayer.ShallUseNow));
+    }
+
+    [PatchPrefix]
+    public static bool Patch(LootPatrolLayer __instance, ref bool __result)
+    {
+        var bot = __instance._owner;
+        if (!BypassGate.IsManaged(bot, bot?.Brain?.BaseBrain)) return true;
+        __result = false;
+        return false;
+    }
+}
+
 /// <summary>Disables BSG's PtrlBirdEye for ORBIT bots — it breaks Goons squad cohesion.</summary>
 public class PtrlBirdEyeBypassPatch : ModulePatch
 {

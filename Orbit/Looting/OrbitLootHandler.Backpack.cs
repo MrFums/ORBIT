@@ -39,7 +39,7 @@ public partial class OrbitLootHandler
             rect.Turned ? ItemRotation.Vertical : ItemRotation.Horizontal));
 
     private static bool CanDropWhole(Item item, InventoryController ic) =>
-        ic.CanThrow(item) && !(ic is IAntiRMTItemController limits && limits.GetItemsOverDiscardLimit(item).Any());
+        ic.CanThrow(item) && !(ic?.TryCast<IAntiRMTItemController>() is { } limits && limits.GetItemsOverDiscardLimit(item).Any());
 
     private void CheckBackpackCombat(CancellationToken ct)
     {
@@ -67,7 +67,7 @@ public partial class OrbitLootHandler
         if (incoming?.CurrentAddress == null || Orbit.Helpers.Same.Ref(incoming.Owner, ic) || PackNStrapCompat.IsProtected(incoming))
             return new StringError("Loot source changed");
         if (CurrentTargetKind == LootKind.Item
-            ? CurrentTarget is not LootItem world || world.Item != incoming || incoming.Owner is InventoryController
+            ? CurrentTarget is not LootItem world || world.Item != incoming || incoming.Owner?.TryCast<InventoryController>() != null
             : _currentSourceRoot == null || !incoming.IsChildOf(_currentSourceRoot))
             return new StringError("Loot left its source");
         var direct = RaidLootPlacement.Find(incoming, ic);
@@ -75,7 +75,7 @@ public partial class OrbitLootHandler
         if (Log.DebugEnabled)
             Log.Debug($"Backpack({Nick}): no direct pickup for {incoming.LocalizedName()}, {DescribeFreeSpace(ic)}");
         var bagSlot = ic.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack);
-        if (bagSlot?.ContainedItem is not CompoundItem bag || incoming.CurrentAddress == null
+        if (bagSlot?.ContainedItem?.TryCast<CompoundItem>() is not { } bag || incoming.CurrentAddress == null
             || incoming.PinLockState != EItemPinLockState.Free || incoming.QuestItem || incoming.Owner?.Pointer == ic.Pointer
             || !bag.Grids.Any(g => CouldFit(g, incoming))) return direct;
 
@@ -95,7 +95,7 @@ public partial class OrbitLootHandler
             foreach (var resident in grid.Items.ToArray())
             {
                 await LootWorkBudget.Checkpoint(ct);
-                if (!StillAvailable() || resident.CurrentAddress is not GridItemAddress position || position.Grid != grid) return direct;
+                if (!StillAvailable() || resident.CurrentAddress?.TryCast<GridItemAddress>() is not { } position || position.Grid != grid) return direct;
                 var pos = position.LocationInGrid;
                 var size = resident.CalculateRotatedSize(pos.r);
                 items.Add(resident);

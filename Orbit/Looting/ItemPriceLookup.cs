@@ -34,13 +34,28 @@ public static class ItemPriceLookup
         return 0f;
     }
 
+    /// <summary>
+    /// SPT 5.0 [2026-12-08]: what an item is worth to pick up, per cell: the whole stack and everything inside or
+    /// attached to it (the rounds in an ammo box, every round of a loose ammo stack, the mods on a weapon). The
+    /// 4.1 lookup priced the template alone, so a 120-round ammo box counted as an empty box (500 roubles a cell)
+    /// and a 60-round stack as one round, and bots left both as junk.
+    /// </summary>
     public static float GetPricePerSlot(Item item)
     {
-        var price = GetPrice(item);
+        var price = item == null ? 0f : GetContentsPrice(item);
         if (price <= 0f || item == null) return 0f;
         var slots = item.Width * item.Height;
         if (slots <= 0) slots = 1;
         return price / slots;
+    }
+
+    /// <summary>The item, every stacked unit and everything inside or attached to it (GetAllItems includes the item).</summary>
+    public static float GetContentsPrice(Item item)
+    {
+        double value = 0;
+        foreach (var part in item.GetAllItems())
+            if (part != null) value += GetPrice(part) * (double)System.Math.Max(1, part.StackObjectsCount);
+        return (float)value;
     }
 
     public static float SumInventoryWorth(BotOwner bot)

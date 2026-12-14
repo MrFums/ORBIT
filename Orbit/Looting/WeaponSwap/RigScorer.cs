@@ -21,7 +21,9 @@ public static class RigScorer
         var cellsScore = cells * CellWeight;
 
         var armor = rig.GetItemComponent<ArmorComponent>();
-        var armorClassScore = armor != null ? armor.ArmorClass * ArmorClassWeight : 0f;
+        // SPT 5.0 [2026-12-08]: the class sits on the plates and inserts (ArmorScorer.EffectiveClass).
+        var armorClass = armor != null ? ArmorScorer.EffectiveClass(rig, out _, out _) : 0;
+        var armorClassScore = armorClass * ArmorClassWeight;
 
         var price = ItemPriceLookup.GetPrice(rig);
         var priceTie = price * PriceTieBreakerWeight;
@@ -29,7 +31,7 @@ public static class RigScorer
         var total = cellsScore + armorClassScore + priceTie;
 
         if (!string.IsNullOrEmpty(logTag))
-            Orbit.Log.Debug($"RigScorer[{logTag}] {rig.LocalizedName()}: cells={cells} armorClass={(armor?.ArmorClass ?? 0)} → cellsScore={cellsScore:F1} armorScore={armorClassScore:F1} priceTie={priceTie:F1} = {total:F1}");
+            Orbit.Log.Debug($"RigScorer[{logTag}] {rig.LocalizedName()}: cells={cells} armorClass={armorClass} → cellsScore={cellsScore:F1} armorScore={armorClassScore:F1} priceTie={priceTie:F1} = {total:F1}");
 
         return total;
     }
@@ -39,7 +41,7 @@ public static class RigScorer
 
     public static int TotalCells(Item rig)
     {
-        if (rig is not CompoundItem compound || compound.Grids == null) return 0;
+        if (rig?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return 0;
         var total = 0;
         for (var i = 0; i < compound.Grids.Length; i++)
         {
@@ -57,7 +59,7 @@ public static class RigScorer
     /// </summary>
     public static int UsedCells(Item rig)
     {
-        if (rig is not CompoundItem compound || compound.Grids == null) return 0;
+        if (rig?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return 0;
         var used = 0;
         for (var g = 0; g < compound.Grids.Length; g++)
         {

@@ -35,8 +35,9 @@ namespace Orbit;
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, OrbitVersion)]
 [BepInDependency("xyz.drakia.bigbrain")]
-[BepInDependency("com.fums.expandednavmesh")] // ExpandedNavmesh (our 5.0 fork of Waypoints)
-[BepInDependency("me.sol.sain")]
+[BepInDependency("com.fums.pathingfixes")] // Pathing Fixes (door links, padlocks, live-navmesh paths)
+// SAIN-OPTIONAL: soft on SPT 5.0 so ORBIT can ship before SAIN (4.1 requires it). How to undo: SAIN-OPTIONAL.md
+[BepInDependency(SainGuid, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
 [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
 public class Plugin : BasePlugin
@@ -46,7 +47,10 @@ public class Plugin : BasePlugin
     public const string OrbitVersion = "4.0.0";
     public const string ReleaseVersion = "4.0.0";
 
+    private const string SainGuid = "me.sol.sain"; // SAIN-OPTIONAL
     internal static bool CometLoaded { get; private set; }
+    /// <summary>SAIN-OPTIONAL. False: no SAIN, so awake bots fight with the game's own AI and every PMC squad is Average.</summary>
+    internal static bool SainLoaded { get; private set; }
     public static ManualLogSource LogSource;
 
     // ╔══════════════════════════════════════════════════════════════╗
@@ -106,6 +110,7 @@ public class Plugin : BasePlugin
         // Wait until the chainloader has also registered legacy addons depending
         // on ORBIT, so an upgrade cannot initialize two transports.
         CometLoaded = Chainloader.PluginInfos.ContainsKey("com.chazut.comet");
+        SainLoaded = Chainloader.PluginInfos.ContainsKey(SainGuid); // SAIN-OPTIONAL
         _embeddedFika.Start(Chainloader.PluginInfos.ContainsKey("com.fika.core"),
             Chainloader.PluginInfos.ContainsKey("com.chazut.orbit.fika"),
             () => EmbeddedFika.Load(typeof(Plugin).Assembly, "ORBIT.Fika.Integration.dll", "Orbit.Fika.OrbitFikaPlugin"),
@@ -184,10 +189,11 @@ public class Plugin : BasePlugin
         EnableSafe(new GhostSpawnActivationPatch());
         EnableSafe(new GhostSpawnContactPatch());
         EnableSafe(new GhostSpawnFirstSightPatch());
-        EnableSafe(new GhostSpawnSainContactPatch());
+        if (SainLoaded) EnableSafe(new GhostSpawnSainContactPatch()); // SAIN-OPTIONAL
         EnableSafe(new DormantBrainThrottlePatch());
         EnableSafe(new NativeGhostDecisionPatch());
-        EnableSafe(new NativeGhostSainCleanupPatch());
+        if (SainLoaded) EnableSafe(new NativeGhostSainCleanupPatch()); // SAIN-OPTIONAL
+        else NativeGhostSystem.SainCleanupScopeReady = true; // SAIN-OPTIONAL: no SAIN cleanup to guard against
         EnableSafe(new NativeGhostSainStopPatch());
         EnableSafe(new NativeGhostMoveOrderPatch());
         EnableSafe(new NativeGhostPointOrderPatch());
@@ -200,7 +206,7 @@ public class Plugin : BasePlugin
         NativeGhostBodyPatches.Enable();
         BotHealingFixesCompat.Enable();
         SanitarPatrolMedicinePatch.Enable();
-        SniperSainDecisionPatch.Enable();
+        if (SainLoaded) SniperSainDecisionPatch.Enable(); // SAIN-OPTIONAL
         EnableSafe(new SniperContactRangePatch());
         LootPatrolResumePatch.Enable();
         EnableSafe(new DormantDamageProbePatch());
@@ -225,6 +231,7 @@ public class Plugin : BasePlugin
         // BSG layer bypasses
         EnableSafe(new AssaultEnemyFarBypassPatch());  // takes over scavs at long range
         EnableSafe(new ExfilLayerBypassPatch());       // high-priority layer (79) that strands bots near exfils
+        EnableSafe(new LootPatrolBypassPatch());       // renamed on 1.3.5, so the RemoveLayer("LootPatrol") below misses it
         if (CometLoaded)
         {
             try { ManagedLayerSelectionPatch.Enable(); }
@@ -289,9 +296,13 @@ public class Plugin : BasePlugin
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
-        BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, 19);
+        // SAIN-OPTIONAL: scavs' native "go and check that sound" layer is priority 20. SAIN removes it; without SAIN it took
+        // sleeping scavs, whose bodies can't move, so ORBIT goes just above it (the native fight layers start at 47).
+        BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, SainLoaded ? 19 : 21);
         if (CometLoaded) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 
+        if (!SainLoaded) Orbit.Log.Always( // SAIN-OPTIONAL
+            "SAIN not installed: awake bots fight with the game's own AI, PMC squads use the Average personality");
         Orbit.Log.Always($"ORBIT {ReleaseVersion} fully loaded, BrainManager wired");
         Orbit.Helpers.NativeShare.Audit("load");
         Orbit.Helpers.PatchHitLogger.Install("load");

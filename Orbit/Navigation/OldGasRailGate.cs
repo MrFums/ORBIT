@@ -6,9 +6,9 @@ using UnityEngine.AI;
 
 namespace Orbit.Navigation;
 
-internal enum RailGateAction { Walk, Open, Wait, Detour }
+internal enum RailGateAction { Walk, Open, Wait, Detour, Steer }
 
-internal sealed class OldGasRailGate
+internal sealed partial class OldGasRailGate
 {
     internal const string DoorId = "door_custom_AZS_old_00003";
     // Fixed frame in custom_AZS_old. The hinge and handle rotate with the leaf.
@@ -28,6 +28,8 @@ internal sealed class OldGasRailGate
     private bool _leafInPassage;
     private float _nextSurvey, _deadline, _nextRequest, _retryAfter;
     private int _checkedFrame = -1;
+    // Set when Approach returns Steer: the route re-laid down the middle of the gateway.
+    internal Vector3[] SteerCorners;
 
     internal OldGasRailGate(Door[] doors)
     {
@@ -43,6 +45,8 @@ internal sealed class OldGasRailGate
     {
         if (now < _nextSurvey || Door == null) return;
         _nextSurvey = now + 1f;
+        SyncStaticLeaf();
+        if (Open && !_probed) ProbeDoorway();
         if (!Open && !Operable) { Remove(); ClearOpening(); return; }
         bool coolingDown = now < _retryAfter;
         if (coolingDown && !Open) return;
@@ -98,6 +102,9 @@ internal sealed class OldGasRailGate
         feet = hit.position;
         return found && (feet - seed).sqrMagnitude <= .65f * .65f;
     }
+
+    // Set once ProbeDoorway (OldGasRailGate.Probe.cs) has run this raid.
+    private bool _probed;
 
     private bool Leaf(Collider collider) => collider != null && Door != null
         && (collider == Door.Collider || collider.transform.IsChildOf(Door.transform));
@@ -165,9 +172,10 @@ internal sealed class OldGasRailGate
         return true;
     }
 
-    private bool Crossing(Vector3 feet, Vector3[] path, int corner, out float distance)
+    private bool Crossing(Vector3 feet, Vector3[] path, int corner, out float distance, out int index)
     {
         distance = 0;
+        index = -1;
         if (path == null || (feet - Threshold).sqrMagnitude > 64f || Door == null) return false;
         var from = feet;
         float approachLength = 0;
@@ -183,6 +191,7 @@ internal sealed class OldGasRailGate
                 if (Mathf.Abs(lateral.y) < 1f && lateral.x*lateral.x + lateral.z*lateral.z <= .8f*.8f)
                 {
                     distance = approachLength + Vector3.Distance(from, cross);
+                    index = i;
                     return true;
                 }
             }
@@ -195,7 +204,17 @@ internal sealed class OldGasRailGate
 
     internal RailGateAction Approach(Vector3 feet, Vector3[] path, int corner, float now, ref float step)
     {
-        if (!Crossing(feet, path, corner, out float distance)) return RailGateAction.Walk;
+        if (!Crossing(feet, path, corner, out float distance, out int index)) return RailGateAction.Walk;
+        SyncStaticLeaf(); // the gate can open between the once-a-second updates; a steer then hit the static leaf
+        if (Open && distance <= 3f && TrySteer(feet, path, corner, index, now, out SteerCorners)) return RailGateAction.Steer;
+        // SPT 5.0 [2026-12-08]: a padlocked gate is Pathing Fixes' (a one-way link from the padlock side, which
+        // the route already used). Walk up: Pathing Fixes pops the padlock when the bot reaches the leaf and opens
+        // the gate. Detour here sent the PMCs spawning behind the gate into a repath loop on the spot until the
+        // idle rescue teleported them over the fence (Customs raid, three PMCs at (290, 2, -167)).
+        // Once shot, the gate opens and Pathing Fixes' link turns two-way: still walk it. Holding for ORBIT's own
+        // link here kept the bot that shot the padlock standing in the open gateway (raid after the fix above).
+        if ((Door.DoorState == EDoorState.Locked && PadlockBridge.IsPadlocked(Door))
+            || (Door.DoorState == EDoorState.Open && PadlockBridge.HasThroughLink(Door))) return RailGateAction.Walk;
         if (!_available) return RailGateAction.Detour;
         if (!Open && !Operable) { Remove(); ClearOpening(); return RailGateAction.Detour; }
         if (Open)
@@ -228,6 +247,71 @@ internal sealed class OldGasRailGate
             return RailGateAction.Open;
         }
         return RailGateAction.Wait;
+    }
+
+    // SPT 5.0 [2026-12-08]: the gateway is 1 m wide and the open leaf sits on the hinge side. The navmesh
+    // route hugs the hinge (corner 0.25 m off the middle), so the bot that shot the padlock jammed on the
+    // leaf and frame for 10 s, was hopped back 2 m by the idle rescue, and only got through on its second
+    // try. Re-lay the last metres through the middle: 0.8 m out on each side, along the gate's normal. A bot
+    // already jammed in the gateway (the one that shot the padlock waits there while the gate opens) backs out
+    // to the near point first: the diagonal from the jam spot runs into the frame.
+    private bool TrySteer(Vector3 feet, Vector3[] path, int corner, int index, float now, out Vector3[] corners)
+    {
+        corners = null;
+        float along = Vector3.Dot(feet - Threshold, Normal);
+        float side = along >= 0 ? 1f : -1f;
+        var farSeed = Threshold - Normal * (side * .8f);
+        for (int i = Mathf.Max(corner, 0); i < path.Length && i < corner + 4; i++)
+        {
+            var d = path[i] - farSeed;
+            if (d.x * d.x + d.z * d.z < .09f) return false; // already steered
+        }
+        // A refusal holds for a second: the checks below cost two navmesh samples and a capsule cast per bot per frame.
+        if (now < _steerRetryAt) return false;
+        if (!Anchor(-side * .8f, out var far) || !Anchor(side * .8f, out var near)) return SteerRefused(now, "no navmesh at the middle");
+        var lateral = feet - (Threshold + Normal * along);
+        bool viaNear = along * side > .9f || lateral.x * lateral.x + lateral.z * lateral.z > .01f;
+        if (!viaNear) near = feet;
+        else if (Blocked(feet, near, out var backHit)) return SteerRefused(now, "back-out blocked", feet, near, backHit);
+        if (Blocked(near, far, out var middleHit)) return SteerRefused(now, "middle blocked", near, far, middleHit);
+        int rest = index;
+        while (rest < path.Length - 1 && Vector3.Dot(path[rest] - Threshold, Normal) * side > -.8f) rest++;
+        var list = new Vector3[(viaNear ? 3 : 2) + path.Length - rest];
+        int n = 0;
+        list[n++] = feet;
+        if (viaNear) list[n++] = near;
+        list[n++] = far;
+        System.Array.Copy(path, rest, list, n, path.Length - rest);
+        corners = list;
+        return true;
+    }
+
+    private float _nextSteerLog, _steerRetryAt;
+
+    private bool SteerRefused(float now, string why, Vector3 from = default, Vector3 to = default, RaycastHit hit = default)
+    {
+        _steerRetryAt = now + 1f;
+        if (now >= _nextSteerLog)
+        {
+            _nextSteerLog = now + 5f;
+            var collider = hit.collider;
+            Log.Info($"RAIL GATE STEER refused: {why} from={from} to={to}"
+                + (collider == null ? "" : $" hit={collider.name} root={collider.transform.root.name} leaf={Leaf(collider)}"
+                    + $" point={hit.point} at={hit.distance:F2}m bounds={collider.bounds.center}/{collider.bounds.size}"));
+        }
+        return false;
+    }
+
+    private static bool Blocked(Vector3 a, Vector3 b) => Blocked(a, b, out _);
+
+    private static bool Blocked(Vector3 a, Vector3 b, out RaycastHit hit)
+    {
+        hit = default;
+        var delta = b - a;
+        delta.y = 0;
+        float length = delta.magnitude;
+        return length > .05f && Physics.CapsuleCast(a + Vector3.up * .5f, a + Vector3.up * 1.5f, .25f,
+            delta / length, out hit, length, Mask, QueryTriggerInteraction.Ignore);
     }
 
     internal void OpeningStarted() => _nextRequest = _deadline;

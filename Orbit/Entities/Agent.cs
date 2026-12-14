@@ -40,11 +40,19 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     public bool GhostHandsResync;
     internal bool GhostHandsDrawPending;
     internal float GhostHandsRetryAt;
+    /// <summary>SPT 5.0 [2026-12-09]: a weapon change left at its first step (see GhostHandsRecovery.FinishStuckChange):
+    /// when it was first seen, how many times it was pushed through this episode, and the next check.</summary>
+    internal float StuckHandsSince = -1f;
+    internal int StuckHandsPushes;
+    internal float StuckHandsCheckAt;
+    internal string StuckHandsKey;
 
     // A native weapon transaction can outlive the loot task cancelled by combat.
     internal bool LootHandsPending;
     internal int LootHandsAttempts;
     internal float LootHandsRetryAt;
+    internal float LootHandsBlockedSince = -1f;
+    internal string LootHandsBlockReason;
 
     /// <summary>Diagnostic timer for inventory operations preventing sleep, -1 when none.
     /// An expired timer never releases an operation that is still pending.</summary>

@@ -130,7 +130,8 @@ public class WaypointConfig
             { "factory4_night", new MapGeometry(new Vector2(-65, -65f), new Vector2(78, 68), 25) },
             { "Sandbox", new MapGeometry(new Vector2(-99, -124), new Vector2(249, 364), 50) },
             { "Sandbox_high", new MapGeometry(new Vector2(-99, -124), new Vector2(249, 364), 50) },
-            { "Interchange", new MapGeometry(new Vector2(-364, -443), new Vector2(534, 452), 75) },
+            // SPT 5.0 [2026-12-08]: game 1.3.5 ships the 1.0 Interchange layout, so the stock key uses the rework bounds.
+            { "Interchange", new MapGeometry(new Vector2(-433, -442), new Vector2(598, 426), 75) },
             // Interchange Rework (LennoxP90): the 1.0 layout, bounds from the tarkov.dev interactive map.
             { "Interchange@rework", new MapGeometry(new Vector2(-433, -442), new Vector2(598, 426), 75) },
             { "laboratory", new MapGeometry(new Vector2(-292, -441), new Vector2(96, 223), 50) },
@@ -184,16 +185,22 @@ public class WaypointConfig
                 )
             },
             {
+                // SPT 5.0 [2026-12-08]: the stock 1.3.5 map is the 1.0 layout (Bear camp, Tagilla zones), so it uses the rework set.
                 "Interchange", new MapZone(
                     new()
                     {
                         { "ZoneCenterBot", new BuiltinZone(new Range(500f, 650f), new Range(-0.25f, 1f), decay: 0.8f) { FloorId = "2nd-floor|3rd-floor" } },
+                        { "ZoneBearCamp", new BuiltinZone(new Range(350f, 600f), new Range(-0.5f, 1.5f)) { FloorId = "base" } },
                     },
                     [
                         // Power
                         new CustomZone(new Vector2(-203f, -352f), new Range(179f, 519f), new Range(-0.25f, 0.75f)),
                         // Loot
                         new CustomZone(new Vector2(81f, 54f), new Range(150f, 250f), new Range(0f, 1f)) { FloorId = "3rd-floor" },
+                        // Camp
+                        new CustomZone(new Vector2(-122f, 237f), new Range(150f, 300f), new Range(-0.5f, 1f)),
+                        // Camp2
+                        new CustomZone(new Vector2(-327f, -52f), new Range(150f, 300f), new Range(-0.5f, 1f)),
                     ],
                     new Convergence(new Range(300f, 500f), new Range(0f, 0.5f), enabled: true)
                 )

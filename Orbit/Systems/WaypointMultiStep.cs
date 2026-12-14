@@ -256,7 +256,7 @@ public partial class WaypointSystem
     {
         if (point.Category == WaypointCategory.LooseLoot) return !IsUnavailableLooseLoot(point);
         if (point.Target is not LootableContainer container) return false;
-        if (container.ItemOwner?.RootItem is not EFT.InventoryLogic.CompoundItem root) return false;
+        if (container.ItemOwner?.RootItem?.TryCast<EFT.InventoryLogic.CompoundItem>() is not { } root) return false;
         if (root.Slots != null)
             foreach (var slot in root.Slots)
                 if (slot?.ContainedItem != null) return true;

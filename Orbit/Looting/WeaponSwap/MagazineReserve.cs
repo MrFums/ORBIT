@@ -73,16 +73,16 @@ internal static partial class MagazineReserve
         var looseOwned = 0;
         foreach (var item in inventoryItems)
         {
-            if (item is Magazine owned)
+            if (item?.TryCast<Magazine>() is { } owned)
             {
                 // A magazine seated in one of the bot's weapons is not a spare.
-                if (owned.Count > 0 && MagazineCompatibility.Fits(candidate, owned) && owned.Parent?.Container?.ParentItem is not Weapon)
+                if (owned.Count > 0 && MagazineCompatibility.Fits(candidate, owned) && owned.Parent?.Container?.ParentItem?.TryCast<Weapon>() == null)
                 {
                     note = $"the bot already carries a loaded spare magazine ({Describe(owned)})";
                     return wanted;
                 }
             }
-            else if (item is Ammo ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+            else if (item?.TryCast<Ammo>() is { } ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
             {
                 looseOwned += ammo.StackObjectsCount;
             }
@@ -93,13 +93,13 @@ internal static partial class MagazineReserve
         foreach (var item in WeaponScorer.Walk(rootSource))
         {
             if (Orbit.Helpers.Same.Ref(item, candidate) || IsInside(item, candidate)) continue;
-            if (item is Magazine magazine)
+            if (item?.TryCast<Magazine>() is { } magazine)
             {
                 // Magazines the game does not let a raid detach stay on their weapon.
                 if (!MagazineCompatibility.Fits(candidate, magazine) || !magazine.RaidModdable) continue;
                 if (bestMagazine == null || magazine.Count > bestMagazine.Count) bestMagazine = magazine;
             }
-            else if (item is Ammo ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
+            else if (item?.TryCast<Ammo>() is { } ammo && IsLoose(ammo) && SameCaliber(ammo, caliber))
             {
                 looseStacks.Add(ammo);
             }
@@ -150,7 +150,7 @@ internal static partial class MagazineReserve
         {
             var cells = item.Width * item.Height;
             // A round stack can merge into a stack the bot holds and need no cell.
-            if (FitsNow(bot, item) && (item is Ammo || freeCells >= cells))
+            if (FitsNow(bot, item) && (item?.TryCast<Ammo>() != null || freeCells >= cells))
             {
                 freeCells -= cells;
                 reachable.Add(item);
@@ -245,7 +245,7 @@ internal static partial class MagazineReserve
             case RoomKind.MoveToBackpack:
             {
                 var from = moved.Parent?.Container?.ParentItem?.LocalizedName() ?? "?";
-                var backpack = Equipment(bot)?.GetSlot(EquipmentSlot.Backpack)?.ContainedItem as CompoundItem;
+                var backpack = Equipment(bot)?.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>();
                 var place = ItemManipulator.QuickFindAppropriatePlace(moved, ic, Il2Cpp.Compounds(new[] { backpack }), RelocateOrder, true);
                 if (!place.Succeeded) return null;
                 var ok = await WeaponSwapper.RunGuardedTransactionAsync(bot, place, $"MagReserveRoom({moved.LocalizedName()})", nick, ct);
@@ -329,7 +329,7 @@ internal static partial class MagazineReserve
         var equipment = Equipment(bot);
         if (ic == null || equipment == null) return default;
 
-        if (equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem is CompoundItem backpack)
+        if (equipment.GetSlot(EquipmentSlot.Backpack)?.ContainedItem?.TryCast<CompoundItem>() is { } backpack)
         {
             var movable = new List<Item>();
             foreach (var candidate in GridItems(equipment, MoveSourceSlots))
@@ -397,7 +397,7 @@ internal static partial class MagazineReserve
     {
         foreach (var slotKind in slots)
         {
-            if (equipment.GetSlot(slotKind)?.ContainedItem is not CompoundItem container || container.Grids == null) continue;
+            if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is not { } container || container.Grids == null) continue;
             foreach (var grid in container.Grids)
             {
                 if (grid?.Items == null) continue;
@@ -410,9 +410,9 @@ internal static partial class MagazineReserve
     private static List<CompoundItem> CorpseContainers(Item corpseRoot)
     {
         var containers = new List<CompoundItem>(3);
-        if (corpseRoot is not InventoryEquipment equipment) return containers;
+        if (corpseRoot?.TryCast<InventoryEquipment>() is not { } equipment) return containers;
         foreach (var slotKind in CorpseContainerSlots)
-            if (equipment.GetSlot(slotKind)?.ContainedItem is CompoundItem container) containers.Add(container);
+            if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is { } container) containers.Add(container);
         return containers;
     }
 
@@ -425,7 +425,7 @@ internal static partial class MagazineReserve
     /// </summary>
     private static bool Frees(Item freed, Item item)
     {
-        if (freed.Parent?.Container is not Grid grid) return false;
+        if (freed.Parent?.Container?.TryCast<Grid>() is not { } grid) return false;
         try
         {
             if (!grid.CheckCompatibility(item)) return false;
@@ -436,7 +436,7 @@ internal static partial class MagazineReserve
             {
                 if (child == null || Orbit.Helpers.Same.Ref(child, freed)) continue;
                 // A neighbour whose place cannot be read makes the answer unknown: no.
-                if (child.Parent is not GridItemAddress address || address.LocationInGrid == null) return false;
+                if (child.Parent?.TryCast<GridItemAddress>() is not { } address || address.LocationInGrid == null) return false;
                 var location = address.LocationInGrid;
                 var size = child.CalculateRotatedSize(location.r);
                 for (var x = location.x; x < location.x + size.X && x < width; x++)
@@ -475,7 +475,7 @@ internal static partial class MagazineReserve
         var free = 0;
         foreach (var slotKind in DropSourceSlots)
         {
-            if (equipment.GetSlot(slotKind)?.ContainedItem is not CompoundItem container || container.Grids == null) continue;
+            if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<CompoundItem>() is not { } container || container.Grids == null) continue;
             foreach (var grid in container.Grids)
             {
                 if (grid == null) continue;
@@ -523,12 +523,12 @@ internal static partial class MagazineReserve
 
         var carried = new List<Weapon>(3);
         foreach (var slotKind in WeaponSlots)
-            if (equipment.GetSlot(slotKind)?.ContainedItem is Weapon weapon) carried.Add(weapon);
+            if (equipment.GetSlot(slotKind)?.ContainedItem?.TryCast<Weapon>() is { } weapon) carried.Add(weapon);
         if (carried.Count == 0) return;
 
         var magazines = new List<Magazine>();
         foreach (var item in GridItems(equipment, DropSourceSlots))
-            if (item is Magazine magazine) magazines.Add(magazine);
+            if (item?.TryCast<Magazine>() is { } magazine) magazines.Add(magazine);
         foreach (var magazine in magazines)
         {
             ct.ThrowIfCancellationRequested();
@@ -553,7 +553,7 @@ internal static partial class MagazineReserve
         for (var step = 0; step < MaxUnloadSteps && AnyLeaves(magazine, Leaves); step++)
         {
             LootActorGuard.RequireOrbitOwned(bot, ct);
-            if (magazine.Cartridges.Last is not Ammo top) break;
+            if (magazine.Cartridges.Last?.TryCast<Ammo>() is not { } top) break;
             var label = $"{top.StackObjectsCount}x {top.LocalizedName()}";
             bool done;
             if (Leaves(top) && Chambers(carried, top))
@@ -612,7 +612,7 @@ internal static partial class MagazineReserve
     {
         if (magazine.Cartridges?.Items == null) return false;
         foreach (var round in magazine.Cartridges.Items)
-            if (round is Ammo ammo && leaves(ammo)) return true;
+            if (round?.TryCast<Ammo>() is { } ammo && leaves(ammo)) return true;
         return false;
     }
 
@@ -672,7 +672,7 @@ internal static partial class MagazineReserve
     #region Item tests
 
     /// <summary>Rounds lying in a grid (a box, a pouch), as opposed to cartridges in a magazine or a chamber.</summary>
-    private static bool IsLoose(Ammo ammo) => ammo.Parent?.Container is Grid;
+    private static bool IsLoose(Ammo ammo) => ammo.Parent?.Container?.TryCast<Grid>() != null;
 
     private static bool IsInside(Item item, Item ancestor)
     {
@@ -694,12 +694,10 @@ internal static partial class MagazineReserve
         return pen != 0 ? pen : b.StackObjectsCount.CompareTo(a.StackObjectsCount);
     }
 
-    private static string Describe(Item item) => item switch
-    {
-        Magazine magazine => $"{magazine.LocalizedName()} ({magazine.Count}/{magazine.MaxCount} rounds)",
-        Ammo ammo => $"{ammo.LocalizedName()} x{ammo.StackObjectsCount}",
-        _ => item.LocalizedName(),
-    };
+    private static string Describe(Item item)
+        => item?.TryCast<Magazine>() is { } magazine ? $"{magazine.LocalizedName()} ({magazine.Count}/{magazine.MaxCount} rounds)"
+        : item?.TryCast<Ammo>() is { } ammo ? $"{ammo.LocalizedName()} x{ammo.StackObjectsCount}"
+        : item.LocalizedName();
 
     #endregion
 }

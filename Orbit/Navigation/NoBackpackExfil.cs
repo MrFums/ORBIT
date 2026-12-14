@@ -55,7 +55,7 @@ internal static class NoBackpackExfil
 
     internal static bool IsEmpty(Item bag)
     {
-        if (bag is not CompoundItem compound || compound.Grids == null) return false;
+        if (bag?.TryCast<CompoundItem>() is not { } compound || compound.Grids == null) return false;
         foreach (var grid in compound.Grids)
             if (grid?.Items != null)
                 foreach (var item in grid.Items) if (item != null) return false;

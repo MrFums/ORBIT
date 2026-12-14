@@ -30,9 +30,20 @@ internal sealed class OperationStep
     internal string ReachDiagnostics => _lastReach.Diagnostics;
     internal Vector3 InteractionPoint => _lastReach.Point;
     internal string CandidateDiagnostics => $"feet={_rejectedFeet} {_candidateRejection.Diagnostics}";
+    /// <summary>When above 0, a route standing point must also be within this flat distance of the interaction
+    /// surface (set for an awake operator, OperationPlan.AwakeReach). Only route candidates use it: an operator
+    /// that cannot find such a spot still interacts from where it stands.</summary>
+    internal float MaxFlatReach;
     private bool CanStand(Vector3 feet)
     {
         var reach = Evaluate(feet);
+        if (reach.Reachable && MaxFlatReach > 0f)
+        {
+            var gap = reach.Point - feet;
+            gap.y = 0f;
+            if (gap.sqrMagnitude > MaxFlatReach * MaxFlatReach)
+                reach = new(false, "awake-reach", reach.Point);
+        }
         if (!reach.Reachable) { _candidateRejection = reach; _rejectedFeet = feet; }
         return reach.Reachable;
     }
@@ -46,11 +57,17 @@ internal sealed class OperationStep
         if (Kind == OperationStepKind.Access && Object != null)
         {
             var standing = Object.GetInteractionParameters(feet).InteractionPosition;
-            if ((feet - standing).sqrMagnitude > 4f || Mathf.Abs(feet.y - standing.y) > 1.5f)
+            // SPT 5.0 [2026-12-08, Interchange KIBA outer door Shopping_Mall_DesignStuff_00050]: the nearest floor a
+            // bot can reach is 2.25 m from the door's native standing point on both sides, so the old 2 m rule refused
+            // all 17 complete local routes and the operation ended "no advancing route". 2.5 m; the physical reach
+            // check that follows (within 4 m of the door surface, correct side, line of sight) still applies, and a
+            // keyless unlock does not depend on the standing point.
+            if ((feet - standing).sqrMagnitude > AccessStandingRadius * AccessStandingRadius || Mathf.Abs(feet.y - standing.y) > 1.5f)
                 return new(false, "interaction-position", standing);
         }
         return OperationSwitchReach.Evaluate(feet, Object);
     }
+    private const float AccessStandingRadius = 2.5f;
     internal Vector3 Position => WaitAt?.transform.position ?? Exit?.ExfilInteriorPosition ?? Exit?.Position
         ?? (Kind == OperationStepKind.Access && Object is KeycardDoor card && card.DoorState == EDoorState.Locked
             && card.Proxies?.Length > 0 ? card.Proxies[0].transform.position : Object.transform.position);
@@ -244,7 +261,7 @@ internal static class MultiStepAccess
         => exit != null && (exit.Status is EExfiltrationStatus.RegularMode or EExfiltrationStatus.Countdown
             || agent?.Squad?.Operation?.CanExtractOpenSaferoom(agent, exit) == true);
     // Generic key bypass must never skip a powered room's actual access sequence.
-    // SPT 5.0 port: a padlocked door (ExpandedNavmesh) opens only from its padlock side, so ORBIT never force-unlocks one.
+    // SPT 5.0 port: a padlocked door (Pathing Fixes) opens only from its padlock side, so ORBIT never force-unlocks one.
     internal static bool CanForceUnlock(Door door) => !Protected.ContainsKey(door) && !Orbit.Helpers.PadlockBridge.IsPadlocked(door);
     internal static bool HasPower(Door door) => !Protected.TryGetValue(door, out var power) || power != null && power.DoorState == EDoorState.Open;
 }

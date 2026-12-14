@@ -59,6 +59,9 @@ public class OrbitBrainLayer : CustomLayer
     // Tracks SAIN combat layer state from OnLayerChanged. Replaces BotOwner.Memory.LastEnemyTimeSeen which
     // SAIN keeps fresh long past actual combat (sticky enemy memory), trapping ORBIT off.
     private const string SainCombatLayerName = "SAIN : Combat Layer";
+    // SAIN-OPTIONAL: without SAIN, the game's own fight layers sit at 47 and up on every brain ORBIT registers on, its request,
+    // pursuit and patrol layers at 30 and below. Priority, not name: 1.3.5 renamed several of them.
+    private const int NativeCombatPriority = 40;
     private bool _sainCombatActive;
     private float _sainCombatEndedAt = float.NegativeInfinity;
     private float _nextHandoffWarningAt;
@@ -91,7 +94,17 @@ public class OrbitBrainLayer : CustomLayer
     /// (observed: asleep at 95 s, taken by the combat layer at 122 s, 62 deferred wakes over 620 s).
     /// </summary>
     public static bool InCombatLayer(BotOwner bot)
-        => bot?.Brain?.BaseBrain?.CurLayerInfo?.Name() == SainCombatLayerName;
+    {
+        var layer = bot?.Brain?.BaseBrain?.CurLayerInfo; // SAIN-OPTIONAL
+        return layer != null && IsCombatLayer(bot, layer.Name(), layer.Priority);
+    }
+
+    // SAIN-OPTIONAL. A native danger or malfunction layer only counts while the bot has an enemy.
+    private static bool IsCombatLayer(BotOwner bot, string layerName, int priority)
+    {
+        return Plugin.SainLoaded ? layerName == SainCombatLayerName
+            : priority >= NativeCombatPriority && bot.Memory?.GoalEnemy != null;
+    }
 
     public static void AddExcludedRoleSubstring(string sub)
     {
@@ -239,7 +252,7 @@ public class OrbitBrainLayer : CustomLayer
         // assigned. Read the strategy directly: no selected layer yet is normal during spawn.
         // It also avoids the native agent's cached display name during a runtime re-enable.
         var layerName = _brain.CurLayerInfo?.Name();
-        _sainCombatActive = layerName == SainCombatLayerName;
+        _sainCombatActive = InCombatLayer(BotOwner); // SAIN-OPTIONAL
         _nativeDangerLayer = layerName?.IndexOf("AvoidDanger", StringComparison.OrdinalIgnoreCase) >= 0;
         if (_nativeDangerLayer) _nativeDangerGrace.Observe(Time.time);
         // Exclude + enable can both be requested before BigBrain switches away from ORBIT.
@@ -286,7 +299,7 @@ public class OrbitBrainLayer : CustomLayer
         if (dangerLayer || _nativeDangerLayer)
             _nativeDangerGrace.Observe(Time.time);
         _nativeDangerLayer = dangerLayer;
-        var sainCombatNow = layerName == SainCombatLayerName;
+        var sainCombatNow = IsCombatLayer(BotOwner, layerName, layer.Priority); // SAIN-OPTIONAL
         if (_sainCombatActive && !sainCombatNow)
             _sainCombatEndedAt = Time.time;
         _sainCombatActive = sainCombatNow;
