@@ -31,6 +31,8 @@ public static class UpdateNotes
                 "Fixed squads replanning the same blocked airdrop route forever. They give up on that airdrop after three tries.",
                 "Fixed squads on a rush wandering for minutes round a spot they couldn't reach. They move on after three tries that get no closer.",
                 "Fixed a bot stuck behind something it can't walk through (a tarp, a fence) never being rescued when every way out passed that spot.",
+                "Fixed exits ORBIT lost at raid start (Lighthouse Path to Shoreline, Interchange Emercom, Railway and Scav Camp), which left some squads with nowhere to extract.",
+                "Fixed scav squads standing still for the rest of the raid after their target turned out to be unreachable.",
             ]),
             new("Looting", [
                 "Fixed bots valuing ammo boxes, ammo stacks and modded guns as the bare item, so they left full ammo boxes behind as junk.",

@@ -87,6 +87,18 @@ Defaults are unchanged in every fix. None of them changes looting pace.
     route). 4.1 has `AvoidRescuedEdges` and the same avoid sources (ledge gate, rescued edges, exfil approach); the
     5.0 trigger was the new blocker avoid. Port it if a 4.1 log shows that line repeating from one position.
 
+15. **Exits dropped at raid start.** `ExfilNavigation.TryInteriorPoint` probes three levels near the bottom of the
+    trigger and `TryApproachPoint` only 0.5 m above it (2.5 m window, 15 m reach), so a tall trigger sunk into the
+    ground or a navmesh ending short of the exit drops the exit (`EXFIL NAV: ... approach=unavailable`). On 1.3.5 this hit
+    Lighthouse Path to Shoreline and Interchange Emercom, Railway and Scav Camp, and left North-spawned Lighthouse PMCs
+    with no exit. Fix: more levels for tall triggers (lowest first), approach reach 25 m. Port it if a 4.1 log shows
+    `approach=unavailable` for an exit bots should use.
+
+16. **Scav squad pinned to a used-up cell.** `IsSquadIslanded` (3 failed dispatches, scavs only) pins the search to the
+    squad's own cell until a dispatch succeeds. With nothing left in that cell it never succeeds, so a sleeping squad
+    idles for the rest of the raid (`dispatch backoff` every 5 s). Fix in `SearchNear`: an empty pinned cell falls
+    through to the neighbour scan. Same code on 4.1.
+
 ## Not ready
 
 - **Old Gas gate hinge jam.** With the gate open, the navmesh corner through it hugs the hinge and bots stall

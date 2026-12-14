@@ -295,12 +295,18 @@ public partial class WaypointSystem
         // PMC trapped behind a closed door), don't let the dispatcher keep handing them neighbour/ map-wide
         // cells they can't reach either. Pin them to their own cell only, they'll wait there until a member
         // naturally drifts or the failure counter resets.
+        // SPT 5.0 [2026-12-14, Reserve R1]: the pin starts after 3 failures and only a successful dispatch lifts it,
+        // so a scav squad whose own cell had nothing left (toolbox looted, the noise-investigation box unreachable)
+        // failed every 5 s for the rest of the raid while routes to the yard were complete. A sleeping squad never
+        // drifts out. The pin still holds while its own cell offers a pick; an exhausted cell falls through to the
+        // normal neighbour scan (unreachable picks there are cached per squad, so the retries stay cheap).
         if (IsSquadIslanded(entity))
         {
             var currentCell = _cells[requestCoords.x, requestCoords.y];
-            if (!currentCell.HasWaypoints) yield break;
-            foreach (var point in SearchCell(search, entity, requestCoords)) yield return point;
-            yield break;
+            if (currentCell.HasWaypoints)
+                foreach (var point in SearchCell(search, entity, requestCoords))
+                { yield return point; if (point != null) yield break; }
+            Log.Debug($"{entity} pinned to cell {requestCoords} but it has nothing left: widening to the neighbour scan");
         }
 
         var questPull = Vector2.zero;

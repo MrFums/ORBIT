@@ -161,7 +161,16 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
             {
                 if (collection.Count == before && ExfilNavigation.TryApproachPoint(exfil.Point, out var approach))
                     collection.Add(CreateBuiltinWaypoint(WaypointCategory.Exfil, exfil.Point.name, approach, exfil.Point));
-                Log.Info($"EXFIL NAV: {exfil.Point.name} no interior NavMesh point; approach={(collection.Count > before ? collection[collection.Count - 1].Position.ToString() : "unavailable")}");
+                var lostBounds = "";
+                if (collection.Count == before && exfilCollider != null)
+                {
+                    // Load-time only, lost exits only: where the nearest navmesh is tells a missing mesh from a bad probe.
+                    var b = exfilCollider.bounds;
+                    var nearest = NavMesh.SamplePosition(b.center, out var near, 80f, NavMesh.AllAreas)
+                        ? $"{near.position} ({Vector3.Distance(exfilCollider.ClosestPoint(near.position), near.position):F0}m outside)" : "none within 80m";
+                    lostBounds = $" trigger={b.min}..{b.max} nearestNavMesh={nearest}";
+                }
+                Log.Info($"EXFIL NAV: {exfil.Point.name} no interior NavMesh point; approach={(collection.Count > before ? collection[collection.Count - 1].Position.ToString() : "unavailable")}{lostBounds}");
             }
         }
 

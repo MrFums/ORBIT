@@ -672,3 +672,60 @@ Headless raids with no player, build of 2026-12-12.
   1.6 ms/frame with Ghost Mode on. Ghost Mode saves the game's and SAIN's time, not ORBIT's: p95 frame time 24.5 and 35.1 ms awake, 19.4 ms with it on.
 - Most expensive: `MovementSystem.UpdateMovement` (awake, 0.45 ms), `MovementSystem.Update` (0.16 to 0.24), `GhostWeaponVisuals.Tick`
   (Ghost Mode, 0.21), `NativeGhostDecisionPatch` (awake, 0.10), the `WaypointSystem` cell search (about 2 ms when it runs).
+
+## Exits lost at raid start (2026-12-14)
+
+Lighthouse sweep (2026-12-10): squad 1 (PMC, North spawn) finished its objectives and logged `ExtractRequested but no
+eligible exfil found` x24 to raid end. Every saved 5.0 log shows exits dropped while gathering
+(`EXFIL NAV: ... approach=unavailable`): Lighthouse Coastal South Road and Path to Shoreline (PMC and scav), Interchange
+Emercom, Railway and Scav Camp (PMC and scav), Customs Trailer Park, Woods The Boat. Lighthouse's PMC exits are
+restricted by entry point: North spawns may use Alpinist (bots can't meet its conditions), Coastal South Road and
+Path to Shoreline, so a North squad had none. Labs, Labyrinth and Interchange squads logged the same warning.
+
+Causes (log bounds, test headless raids `exfil1-5`):
+- Many 1.3.5 exit triggers are tall boxes sunk into the ground. `TryInteriorPoint` probed 3 levels near the bottom
+  (Interchange Emercom: floor about 5.5 m above the box's bottom) and `TryApproachPoint` probed 0.5 m above the bottom
+  with a 2.5 m height window (Path to Shoreline is 155 x 49 x 143 m).
+- The bot navmesh stops about 20 m short of Interchange Emercom and Railway. The approach fallback reached 15 m.
+- Lighthouse Coastal South Road has no navmesh within 80 m of its trigger. Bots can't use it; that needs a navmesh mod,
+  like the KIBA store.
+
+Fix (`ExfilNavigation.cs`):
+- `TryInteriorPoint`: triggers over 3 m tall get extra levels every 1.5 m up to the top (max 16), still bottom-up, so the
+  lowest surface inside the trigger wins (a bunker floor before its roof).
+- `TryApproachPoint`: triggers over 3 m tall get up to 12 more levels 3 m apart; the scan stops at the first level with a
+  hit (short triggers keep 25 probes). Reach 15 m -> 25 m: the bot walks to the mesh edge and the existing 15 s
+  outside-trigger fallback in `GotoObjectiveAction` extracts it there.
+- A lost exit's `EXFIL NAV` line now ends with the trigger bounds and the nearest navmesh point.
+
+Raid-proven at load (test headless): Lighthouse finds Path to Shoreline (PMC + scav); Interchange finds all 7 exits in
+the scene. Lighthouse still lists Coastal South Road (both), the grotto scav exit (navmesh 27 m away) and `secretExit`
+as lost. Not yet seen: a squad extracting at Emercom, Railway or Path to Shoreline. ExtractionHarness +8 checks,
+Raid231Harness approach checks unchanged.
+
+## Scav squad pinned to a used-up cell (2026-12-14)
+
+Reserve sweep (2026-12-10, R1): scav squad 7 (asleep) heard a ghost fight at F43741 and its noise investigation picked
+supply box 390 in the basement. From the RLS block the box has no complete path (raid-start probe: PathPartial, 7.4 m
+short, doors closed or open). The leader refused the route, the squad asked for a new target, and dispatch failed every
+5 s for the rest of the raid (failures 92 -> 170), with three rescue teleports in between.
+
+Not a navmesh island and not the doors: `RaidTest.pathprobe` (`r1-reserve-doorprobe.log`) shows complete paths from all
+three of its spots to the Alpinist exit and scav exit 4, before and after opening `RLS_Block_00003` and
+`basement_transition_00000` (their open-leaf carvers are 0.4 m).
+
+Cause: `IsSquadIslanded` pins a scav squad to its own cell after 3 failed dispatches, and only a success lifts it. The
+squad's cell had nothing left (its toolbox looted, the box refused), so every search returned nothing and the pin held.
+A sleeping squad never drifts out.
+
+Fix (`WaypointDispatch.SearchNear`): the pin still searches its own cell first; when that cell gives no pick, the search
+falls through to the normal neighbour scan (unreachable picks there are cached per squad). Debug log: `pinned to cell
+... widening to the neighbour scan`. Raid231Harness +3 checks (fails on the old code). Not raid-proven: the case is rare.
+Raid231Harness was out of the suite and broken (stale doubles); its doubles are fixed and it is back in
+`run-port-checks.py` (28 cases).
+
+## Raiders without SAIN (2026-12-14)
+
+Test headless Reserve, SAIN, COMET and the Mixer off, 3 raiders force-spawned 60 s in (`RaidTest.forcespawn.txt`, new):
+raiders keep the game's brain (ORBIT excludes them), patrol, loot asleep through native ghost loot and won a ghost
+skirmish against a PMC squad. 14 scavs, 12 PMCs, Glukhar + 2, 0 ORBIT errors (`r1-reserve-nosain-raiders.log`).
