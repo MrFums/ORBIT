@@ -131,9 +131,9 @@ public class Plugin : BasePlugin
                 System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "ORBIT"), "ORBIT",
                 message => LogSource.LogInfo(message), message => LogSource.LogWarning(message));
             Orbit.Log.ReportSettings("startup");
-            QuietLogging.SettingChanged += (_, _) => Orbit.Log.ReportSettings("quiet-changed");
-            LogLevels.SettingChanged += (_, _) => Orbit.Log.ReportSettings("levels-changed");
-            PerfLogging.SettingChanged += (_, _) => Orbit.Log.ReportSettings("performance-changed");
+            QuietLogging.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("quiet-changed"); RefreshDiagnosticPatches(); };
+            LogLevels.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("levels-changed"); RefreshDiagnosticPatches(); };
+            PerfLogging.SettingChanged += (_, _) => { Orbit.Log.ReportSettings("performance-changed"); RefreshDiagnosticPatches(); };
         }
         catch (Exception ex)
         {
@@ -167,8 +167,7 @@ public class Plugin : BasePlugin
         // SPT 5.0: DoorInteractionCollisionEndPatch removed (UnignoreCollision is inlined); see DoorInteractionCollisionPatch.
 
         EnableSafe(new SoftTeleportTracePatch());
-        EnableSafe(new RotationRequestDiagnosticPatch());
-        EnableSafe(new RotationStateDiagnosticPatch());
+        // Rotation diagnostics and ghost activation timing: RefreshDiagnosticPatches (installed only when their output is on).
         EnableSafe(new OrbitMoverHandoffFallbackPatch());
         EnableSafe(new OrbitMoverHandoffLinkedPatch());
         EnableSafe(new HardTeleportTracePatch());
@@ -225,7 +224,7 @@ public class Plugin : BasePlugin
         GhostDeathDiagnostics.Enable();
         new SpawnDeathPatch().Enable();
         NativeExtractionDiagnostics.Enable();
-        GhostWakeActivationDiagnostics.Enable();
+        RefreshDiagnosticPatches();
         EnableSafe(new RescueInterceptPatch());
 
         // BSG layer bypasses
@@ -362,6 +361,33 @@ public class Plugin : BasePlugin
                 OrbitBrainLayer.AddExcludedRoleSubstring(sub);
             LogSource.LogInfo($"{label}: detected and takeover OFF — bots with role containing [{string.Join(", ", roleSubstrings)}] will skip ORBIT");
         }
+    }
+
+    private static bool _rotationDiagnostics, _activationTiming;
+
+    /// <summary>
+    /// SPT 5.0 performance (2026-12-14): these hooks only feed diagnostics. Rotation diagnostics log at Debug level, the ghost
+    /// activation timing only with Performance logging. Installed on every frame's Player.Rotate and BotOwner.UpdateManual,
+    /// they cost a native-to-managed call per bot per frame even when their output is off (the default). Install them when
+    /// their output is first turned on (at load or from F12) and keep them; detours are never removed at runtime.
+    /// </summary>
+    private static void RefreshDiagnosticPatches()
+    {
+        try
+        {
+            if (!_rotationDiagnostics && Orbit.Log.DebugEnabled)
+            {
+                _rotationDiagnostics = true;
+                EnableSafe(new RotationRequestDiagnosticPatch());
+                EnableSafe(new RotationStateDiagnosticPatch());
+            }
+            if (!_activationTiming && PerfLogging is { Value: true })
+            {
+                _activationTiming = true;
+                GhostWakeActivationDiagnostics.Enable();
+            }
+        }
+        catch (Exception ex) { LogSource.LogWarning("Diagnostic hooks unavailable: " + ex.Message); }
     }
 
     private static void EnableSafe(ModulePatch patch)

@@ -12,11 +12,21 @@ internal static class GhostWeaponVisuals
 {
     private sealed class Mask
     {
+        // SPT 5.0 performance (2026-12-14): each entry keeps the component's Transform from the scan, and the mask keeps the
+        // root's. Belongs used to read component.gameObject, component.transform and Root.transform on every visit: three new
+        // interop wrappers and two native calls per renderer, for every renderer of a sleeping bot's weapon.
+        internal sealed class Entry<T>
+        {
+            internal Transform Transform;
+            internal T Original;
+        }
+
         internal Player Player;
         internal GameObject Root;
+        private Transform _rootTransform;
         internal float NextScan;
-        internal readonly Dictionary<Renderer, bool> Renderers = new();
-        internal readonly Dictionary<Light, bool> Lights = new();
+        internal readonly Dictionary<Renderer, Entry<bool>> Renderers = new();
+        internal readonly Dictionary<Light, Entry<bool>> Lights = new();
         internal readonly List<Renderer> RendererScratch = new();
         internal readonly List<Light> LightScratch = new();
 
@@ -25,18 +35,20 @@ internal static class GhostWeaponVisuals
             if (Time.time >= NextScan)
             {
                 NextScan = Time.time + 2f;
-                Il2Cpp.ComponentsInChildren(Root.transform, true, RendererScratch);
+                _rootTransform = Root.transform;
+                Il2Cpp.ComponentsInChildren(_rootTransform, true, RendererScratch);
                 foreach (var renderer in RendererScratch)
                     if (renderer != null && !Renderers.ContainsKey(renderer))
-                        Renderers.Add(renderer, renderer.forceRenderingOff);
-                Il2Cpp.ComponentsInChildren(Root.transform, true, LightScratch);
+                        Renderers.Add(renderer, new Entry<bool> { Transform = renderer.transform, Original = renderer.forceRenderingOff });
+                Il2Cpp.ComponentsInChildren(_rootTransform, true, LightScratch);
                 foreach (var light in LightScratch)
-                    if (light != null && !Lights.ContainsKey(light)) Lights.Add(light, light.enabled);
+                    if (light != null && !Lights.ContainsKey(light))
+                        Lights.Add(light, new Entry<bool> { Transform = light.transform, Original = light.enabled });
             }
             foreach (var pair in Renderers)
-                if (Belongs(pair.Key)) pair.Key.forceRenderingOff = true;
+                if (Belongs(pair.Key, pair.Value.Transform)) pair.Key.forceRenderingOff = true;
             foreach (var pair in Lights)
-                if (Belongs(pair.Key)) pair.Key.enabled = false;
+                if (Belongs(pair.Key, pair.Value.Transform)) pair.Key.enabled = false;
         }
 
         internal void Restore(bool waking)
@@ -44,13 +56,14 @@ internal static class GhostWeaponVisuals
             foreach (var pair in Renderers)
                 // A culling mod may have released its mask while this bot slept. Replaying
                 // that captured mask at wake can hide the weapon with no owner left to show it.
-                if (Belongs(pair.Key)) pair.Key.forceRenderingOff = waking ? false : pair.Value;
+                if (Belongs(pair.Key, pair.Value.Transform)) pair.Key.forceRenderingOff = waking ? false : pair.Value.Original;
             foreach (var pair in Lights)
-                if (Belongs(pair.Key)) pair.Key.enabled = pair.Value;
+                if (Belongs(pair.Key, pair.Value.Transform)) pair.Key.enabled = pair.Value.Original;
         }
 
-        private bool Belongs(Component component) => component != null && Root != null
-            && (component.gameObject == Root || component.transform.IsChildOf(Root.transform));
+        // Transform.IsChildOf is also true for the root itself, so this covers components on the root object.
+        private bool Belongs(Component component, Transform transform) => component != null && transform != null
+            && _rootTransform != null && transform.IsChildOf(_rootTransform);
     }
 
     private static readonly Dictionary<GameObject, Mask> ByRoot = new();

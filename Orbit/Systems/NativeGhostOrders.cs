@@ -47,9 +47,11 @@ internal static class NativeGhostOrders
         internal string Source;
     }
 
-    private static Orbit.Helpers.GameTable<BotMover, Order> Orders = new();
+    private static readonly Orbit.Helpers.GameTable<BotMover, Order> Orders = new();
 
-    internal static void Clear() => Orders = new();
+    // SPT 5.0 (2026-12-14): empty the table in place. Replacing it registered every new table's Clear with GameTables for
+    // the rest of the session (16 -> 22 registrations over two chained raids), keeping each old table alive.
+    internal static void Clear() => Orders.Clear();
     internal static void Forget(BotMover mover) => Orders.Remove(mover);
 
     internal static bool Valid(Vector3 point)

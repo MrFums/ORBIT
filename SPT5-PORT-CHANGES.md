@@ -742,6 +742,40 @@ line logged, 6 exUsec all `excluded=True`, 0 ORBIT errors. Not raid-tested: Term
 Headless can't start it, ISSUES-LOG 44). Left as is: PMC brains lose the native `LootPatrol` layer at plugin load
 (`Plugin.cs`), on these maps too.
 
+## Performance pass and leak check (2026-12-14/15)
+
+Changes (no behaviour change):
+- Diagnostic-only hooks are installed only when their output is on (`Plugin.RefreshDiagnosticPatches`): rotation
+  diagnostics (`Player.Rotate` prefix + postfix, `BotOwner.UpdateManual` postfix) at Debug level, ghost activation timing
+  (`BotOwner.UpdateManual` prefix + finalizer) with Performance logging. They used to run for every bot every frame with
+  their output off (the default: Quiet logging on). Turning the output on from F12 installs them then; nothing is unhooked.
+- `GhostWeaponVisuals.Mask` keeps each renderer's and light's Transform from the scan and the root's, so a visit is one
+  `IsChildOf` per component instead of three new interop wrappers and two native calls (`IsChildOf` is also true for the
+  root itself). 203 -> 133 us per call.
+- `NativeGhostOrders.Clear` empties its table instead of replacing it: every replaced `GameTable` stayed registered in
+  `GameTables` for the session (16 -> 22 registrations over two chained raids).
+
+Measured on the test headless (Customs, 15 min raids, quiet logging, Fika Headless 60 Hz cap). RaidTest `PerfProbe`
+(new; `RaidTest.perfprobe.txt`, chained raids in one process with `RaidTest.chain.txt`, GC fix `RaidTest.gcfix.txt`):
+
+| 3 raids each | ORBIT on | ORBIT off |
+|---|---|---|
+| fps | 55-58 | 18-36 |
+| frame p50 | 16.7-16.9 ms | 25.6-54.7 ms |
+| frames over 20 ms | 2.2-11.9 % | 75-94 % |
+| process CPU (one core = 100 %) | 95-153 % | 155-193 % |
+
+- ORBIT's own time (profiler, deep on Movement/Dormancy/Waypoint, overhead included): 1.67 ms/frame with these changes,
+  2.09 ms/frame before (one raid each). Ghost Mode saves far more of the game's and SAIN's time than ORBIT costs.
+- Leaks: after each raid (full GC of both heaps) 0 players and 0 BotOwners live; static collections in ORBIT, Pathing
+  Fixes, SAIN and COMET flat (about 152,000 entries, 141,366 of them `NativeShare._counts`, built once at load). The
+  process does grow from raid to raid (IL2CPP heap about +1 GB and +15,000 GameObjects over three raids) by the same amount
+  with ORBIT off, so that growth is the game's, Fika's or another mod's.
+- Found on the way: Fika Headless leaves Unity's GC disabled in raid after its first RAM clean (ISSUES-LOG 46): heap
+  1.3 -> 3.8 GB in 3 min without a fix. Not ORBIT; the measurements above re-enable the GC.
+- Logs: `perfA-20261215-0022.log`, `perfB-20261215-0118.log`, `perfA1-fika-gc-off-20261214-2325.log`;
+  profiles `orbitprofile-20261215-013736.txt` (new), `orbitprofile-20261215-015704.txt` (old).
+
 ## Exit reach 30 m, and the exits bots still can't reach (2026-12-15)
 
 `ExfilNavigation.ApproachReach` 25 m -> 30 m (user's call). It brings back two exits whose navmesh ends just outside the
