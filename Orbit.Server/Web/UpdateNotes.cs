@@ -18,7 +18,7 @@ public static class UpdateNotes
         new("1.0.0", "Unreleased", "SPT 5.0",
         [
             new("SPT 5.0", [
-                "ORBIT for SPT 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1; those notes are below, marked legacy.",
+                "ORBIT for 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1; those notes are below, marked legacy.",
                 "Ported to SPT 5.0 (game 1.3.5) by Fums. Needs Pathing Fixes. Settings, presets and zones carry over.",
                 "SAIN is optional on SPT 5.0. Without it, bots fight with the game's own AI and every PMC squad uses the Average personality.",
             ]),

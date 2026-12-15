@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="branding/orbit-logo-1024.png" width="130" alt="ORBIT" />
+  <img src="branding/orbit-5.0-logo.webp" width="130" alt="ORBIT for 5.0" />
 </p>
 
-<h1 align="center">ORBIT<br/><sub><sup>for SPT 5.0</sup></sub></h1>
+<h1 align="center">ORBIT<br/><sub><sup>for 5.0</sup></sub></h1>
 
 <p align="center">
   <b>Objective-driven Raid Bot Intelligence Tactics</b><br/>
@@ -19,7 +19,7 @@
 
 Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps distant activity going while reducing CPU load.
 
-**ORBIT for SPT 5.0 · 1.0.0 · Solo & Fika**
+**ORBIT for 5.0 · 1.0.0 · SPT 5.0 · Solo & Fika**
 
 [Wiki](https://github.com/Chazut/ORBIT/wiki) · [Discord](https://discord.com/channels/875684761291599922/1509314495019745451) · [GitHub](https://github.com/Chazut/ORBIT)
 
@@ -27,7 +27,7 @@ Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps d
 
 ---
 
-**ORBIT for SPT 5.0, 1.0.0** · [Full changelog](CHANGELOG.md) · [SPT 5.0 port changes](SPT5-PORT-CHANGES.md) · [SPT 4.1 README](README-4.1.md)
+**ORBIT for 5.0, 1.0.0** · [Full changelog](CHANGELOG.md) · [SPT 5.0 port changes](SPT5-PORT-CHANGES.md) · [SPT 4.1 README](README-4.1.md)
 
 ## SPT 5.0 port
 
