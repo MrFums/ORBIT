@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using EFT;
 using EFT.Interactive;
+using Orbit.Helpers;
 using Orbit.Navigation;
 using UnityEngine;
 
@@ -100,7 +101,7 @@ internal sealed class MultiStepCatalog
         MultiStepAccess.Reset();
         OperationSwitchReach.Reset();
         map = map.ToLowerInvariant();
-        if (map != "interchange" && map != "rezervbase" && map != "bigmap") return;
+        if (map != "interchange" && map != "rezervbase" && map != "bigmap" && map != "laboratory") return;
         foreach (var obj in UnityEngine.Object.FindObjectsOfType<WorldInteractiveObject>(true))
             if (!string.IsNullOrEmpty(obj.Id)) _objects[obj.Id] = obj;
         if (map == "interchange")
@@ -149,6 +150,47 @@ internal sealed class MultiStepCatalog
                 Step("Hermetic lever", "autoId_00632_EXFIL", approach: new Vector3(-60.083f, -7.042f, 76.826f)),
                 ExitStep("Reach active exit", "EXFIL_Bunker", OperationStepKind.Extract));
         }
+        else if (map == "laboratory")
+        {
+            // Labs on game 1.3.5 (switch survey 2026-12-15): no map-wide power. Each elevator has its own chain on the
+            // bottom level: power button -> call button -> the car arrives (elevator_move opens, unlocks the floor
+            // button) -> floor button starts the exit's countdown. The hangar console opens its gate directly.
+            // The cargo elevator is a scav exit, so it is not offered here.
+            // Hangar and parking gates appear in 60 % of raids (SPT exit chance); the others always.
+            Add("labs-main", "Main elevator", true, "00404",
+                Step("Main elevator power", "00404"),
+                Step("Call main elevator", "00405"),
+                Wait("Wait for main elevator", "00406", "00405"),
+                Step("Main elevator floor button", "00408"),
+                ExitStep("Extract", LabsMainExit, OperationStepKind.Extract));
+            Add("labs-med", "Med elevator", true, "00409",
+                Step("Med elevator power", "00409"),
+                Step("Call med elevator", "00410"),
+                Wait("Wait for med elevator", "00411", "00410"),
+                Step("Med elevator floor button", "00412"),
+                ExitStep("Extract", LabsMedExit, OperationStepKind.Extract));
+            Add("labs-hangar", "Hangar gate", true, "autoId_00632_EXFIL",
+                Step("Hangar gate console", "autoId_00632_EXFIL"),
+                ExitStep("Extract", LabsHangarExit, OperationStepKind.Extract));
+            // Parking gate: the console opens the gate and starts an alarm; 00418 (usable once the console is used)
+            // silences it. Silencing is optional, as on Interchange.
+            Add("labs-parking", "Parking gate", true, "autoId_00014_EXFIL",
+                Step("Parking gate console", "autoId_00014_EXFIL"),
+                Step("Disable parking alarm", "00418", alarm: true),
+                ExitStep("Extract", LabsParkingExit, OperationStepKind.Extract));
+            // Water collector (technical level, by the sewers): the pump button opens the exit after 2 s (Water_plane 00414).
+            Add("labs-collector", "Water collector", true, "00415",
+                Step("Water pump button", "00415"),
+                ExitStep("Extract", LabsCollectorExit, OperationStepKind.Extract));
+            // Blackout: the technical-level lights switch (the game's own toggle_light trigger turns the main lamp
+            // group off and the emergency groups on). Offered in a share of raids only, rolled once per raid.
+            var blackoutChance = ServerConfig.MultiStep.LabsBlackoutChance;
+            if (blackoutChance > 0 && UnityEngine.Random.value < blackoutChance)
+            {
+                Add("labs-lights", "Labs lights off", false, LabsLightsSwitch, Step("Lights switch", LabsLightsSwitch));
+                Log.Info($"MULTISTEP: Labs blackout offered this raid (chance {blackoutChance:P0})");
+            }
+        }
         else
         {
             Add("zb013", "ZB-013", true, "custom_DesignStuff_00034",
@@ -163,6 +205,13 @@ internal sealed class MultiStepCatalog
     private static readonly string[] SaferoomExit = { "Saferoom Exfil", "ex_interchange_pmc_saferoom" };
     private const string KibaInner = "door_Shopping_Mall_DesignMain_00000";
     private static readonly string[] Zb013Exit = { "EXFIL_ZB013", "ex_customs_pmc_zb1013" };
+    private static readonly string[] LabsMainExit = { "lab_Elevator_Main" };
+    private static readonly string[] LabsMedExit = { "lab_Elevator_Med" };
+    private static readonly string[] LabsHangarExit = { "lab_Hangar_Gate" };
+    private static readonly string[] LabsCollectorExit = { "lab_Under_Storage_Collector" };
+    private static readonly string[] LabsParkingExit = { "lab_Parking_Gate" };
+    internal static readonly string[] LabsExtractionIds = { "labs-main", "labs-med", "labs-hangar", "labs-collector", "labs-parking" };
+    private const string LabsLightsSwitch = "switch_develop_00000";
 
     private bool Has(string id, out WorldInteractiveObject obj)
     {

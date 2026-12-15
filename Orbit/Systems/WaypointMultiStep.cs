@@ -95,10 +95,12 @@ public partial class WaypointSystem
                 squad.OperationExtractRolled = true;
                 squad.OperationExtractCommitted = UnityEngine.Random.value < chance;
             }
-            var reserveFallback = string.Equals(_mapId, "RezervBase", System.StringComparison.OrdinalIgnoreCase)
+            var labs = string.Equals(_mapId, "laboratory", System.StringComparison.OrdinalIgnoreCase);
+            var reserveFallback = (labs || string.Equals(_mapId, "RezervBase", System.StringComparison.OrdinalIgnoreCase))
                 && squad.Leader?.BotCategory == "PMC";
-            // Reserve has no unconditional PMC exit. A failed personality roll must not
-            // strand a departing squad when no active exit or no-backpack route is usable.
+            // Reserve and Labs have no unconditional PMC exit (Labs: every exit needs its power chain, the vent an
+            // empty bag). A failed personality roll must not strand a departing squad when no active exit or
+            // no-backpack route is usable.
             if (!squad.OperationExtractCommitted
                 && (!reserveFallback || Time.time < squad.OperationExtractRetryAt
                     || FindNearestEligibleExfil(squad) != null || ExfilSearchPending(squad))) return false;
@@ -108,7 +110,7 @@ public partial class WaypointSystem
             {
                 squad.OperationExtractCommitted = true;
                 if (forced)
-                    Log.Info($"MULTISTEP EXTRACT: {squad} Reserve fallback operation={definition.Id} reason=no usable exit; personality roll overridden");
+                    Log.Info($"MULTISTEP EXTRACT: {squad} {(labs ? "Labs" : "Reserve")} fallback operation={definition.Id} reason=no usable exit; personality roll overridden");
                 squad.Operation = new OperationPlan(definition, false);
                 var marker = new MainObjective { Type = MainObjectiveType.MultiStep, Operation = squad.Operation,
                     Position = squad.Operation.Current.Position, CellCoords = WorldToCell(squad.Operation.Current.Position) };
@@ -126,8 +128,10 @@ public partial class WaypointSystem
                     squad.OperationExtractRetryAt = Time.time + 30f;
                     var retry = squad.FailedOperationExits.Remove("d2");
                     retry |= squad.FailedOperationExits.Remove("hermetic");
+                    foreach (var id in MultiStepCatalog.LabsExtractionIds)
+                        retry |= squad.FailedOperationExits.Remove(id);
                     if (retry)
-                        Log.Info($"MULTISTEP EXTRACT: {squad} Reserve routes exhausted; retry in 30s");
+                        Log.Info($"MULTISTEP EXTRACT: {squad} {(labs ? "Labs" : "Reserve")} routes exhausted; retry in 30s");
                 }
             }
         }

@@ -799,3 +799,82 @@ breaks. None can be fixed inside ORBIT's exit code without bots leaving from far
 Raising the reach again would cover the 32-47 m rows, but bots would vanish 30-47 m from the exit. A navmesh link
 (an off-mesh connection from the mesh edge to a point inside the trigger) is the clean fix for those; the "none within
 80 m" rows need new walkable navmesh, which only a baked navmesh bundle gives.
+
+## Labs: power-gated exits once the power is on (2026-12-15)
+
+`WaypointSystem.HasBotUnreachableRequirement` refused every exit with a `WorldEvent` requirement, whatever its live
+status. On Labs that is every elevator and the gate exits (power on), so after a player turned the power on, bots
+still saw no exit except the vent (needs an empty bag). Now a `WorldEvent` requirement is skipped once the game itself
+shows the exit open (`RegularMode` or `Countdown`); any other requirement on the same exit still blocks it, and the
+earlier `UncompleteRequirements` check still keeps the exit closed while the power is off.
+
+Evidence (test headless, Labs, 20 min, ORBIT Debug, 2026-12-15): one PMC squad logged "no eligible exfil" 13 times;
+its list showed the elevators and `Exit_trigger` as `UncompleteRequirements` + `WorldEvent`, the vent as
+`RegularMode` + `Empty`, and the scav elevators `Pending`. With no player nobody turns the power on, so in a playerless
+raid this squad still has no exit (it falls back to normal roaming); the change helps once a player powers Labs up.
+Not raid-proven with the power on (that needs a player). `tests/ExfilEligibilityHarness` checks it: closed while off,
+open in `RegularMode` and `Countdown`, still closed with an extra item or co-op requirement (480 checks pass; the
+harness also got the `BotTypeUtils.IsScavSide` stand-in it needed to build again).
+
+## Labs: bots power and call the elevators to extract (2026-12-15, new feature approved by the maintainer)
+
+Switch survey (RaidTest `switches`, test headless, Labs, 2026-12-15): Labs on 1.3.5 has no map-wide power. Each
+exit has its own chain, with the power buttons on the bottom level:
+
+| Exit (`Settings.Name`) | Chain (switch ids) |
+| --- | --- |
+| `lab_Elevator_Main` | Power `00404` (-271.4, -2.4, -366.1) -> call `00405` -> car `00406` opens -> floor button `00408` -> Countdown |
+| `lab_Elevator_Med` | power `00409` (-124.8, -2.3, -313.8) -> call `00410` -> car `00411` opens -> floor button `00412` -> Countdown |
+| `lab_Elevator_Cargo` (scav) | Power `autoId_00007_EXFIL` -> call `00402` -> car `00401` -> floor button `00403` |
+| `lab_Hangar_Gate` | Console `autoId_00632_EXFIL` -> RegularMode (gate opens) |
+| `lab_Parking_Gate` | Console `autoId_00014_EXFIL` -> RegularMode, starts an alarm (`00418` disables it) |
+| `lab_Under_Storage_Collector` | Pump button `00415` -> `00414` -> RegularMode |
+
+Lights: the game's own blackout switch is `switch_develop_00000` on the technical level (by the Power room next to the
+sewers). Its trigger `toggle_light_001` turns the main lamp group off and four emergency groups on.
+
+Change: `MultiStepCatalog` loads on Labs with three extraction operations, `labs-main`, `labs-med` and `labs-hangar`
+(power -> call -> wait for the car -> floor button -> extract; the hangar is console -> extract). Weights default to 1
+(`Shared/MultiStepSettings.cs`). The Reserve no-exit fallback now covers Labs too (`WaypointMultiStep`): a PMC squad
+with no ordinary exit takes one of these operations even after a failed personality roll, and gets them back for a
+retry 30 s after all have failed. The cargo elevator (scav exit) and the parking gate (alarm) are left out.
+
+Checks: `tests/PreparedExtractionHarness` gets two Labs cases (fallback with no exit; the vent still wins when usable);
+3100 checks pass. That harness and `ExfilEligibilityHarness` are outside the suite runner and needed stale stand-ins
+fixed; on this server run them with `SPT_ROOT=<4.1 install>` for Newtonsoft. Suite: 28 cases pass. Not yet raid-proven.
+
+Blackout (same day): once per Labs raid, with chance `MultiStep.LabsBlackoutChance` (default 0.15, range 0-1), the
+catalog also offers `labs-lights`, a non-extraction operation whose one step presses the lights switch. A squad takes it
+like any other multi-step objective (weight `labs-lights`, default 1). ORBIT's Fika door bridge replays the switch press on
+clients, so their lights go out too. Log: `MULTISTEP: Labs blackout offered this raid`. Settings checks (default, old presets, range)
+added to `PreparedExtractionHarness` (3103 checks). Not raid-proven; how dark it looks needs a player's eyes.
+
+Labs test raids (test headless, 2026-12-15, blackout chance forced to 100% through the active preset, then restored):
+- Raid 1 (20 min): `labs-lights` ran end to end: a squad walked to the switch, pressed it (`MULTISTEP INTERACTION ...
+  result=started`) and the operation completed. Two PMC squads took `labs-main` as the Labs no-exit fallback and walked
+  to the power button; both were caught in fights and wiped on the way (26 of 31 bots died in that raid).
+- Raid 2 (20 min, with `labs-collector`): catalog loaded 4 operations; no PMC asked to extract and no squad took the
+  lights trip, so no new evidence. The elevator chain past "walk to the power button" is not raid-proven yet.
+- `labs-hangar` was missing in both raids: `lab_Hangar_Gate` (and `lab_Parking_Gate`) have Chance 60 in the location
+  data, so they are absent in some raids. Not a bug.
+- Water collector added: `labs-collector`, pump button `00415` -> `lab_Under_Storage_Collector` (Chance 100).
+
+## Version 1.0.0 (2026-12-15, maintainer's decision)
+
+ORBIT for SPT 5.0 is its own mod on the Forge from now on (Chazut keeps the original at SPT 4.1), so it starts at
+1.0.0 (was 4.0.0): `Plugin.cs` `OrbitVersion`/`ReleaseVersion`, `Orbit.Server/ModMetadata.cs`, `Orbit.Server.csproj`.
+GUIDs are unchanged (`com.chazut.orbit`; COMET soft-depends on it). The Updates page keeps Chazut's notes but titles
+them "SPT 4.1 legacy" / "SPT 4.0 legacy"; `UpdateNotes.Note.Legacy` keeps the "Running" chip off Chazut's own 1.0.0.
+Preset and zone exports only record the version, nothing compares it, so the lower number breaks no import.
+
+Elevator proof (test headless, 2026-12-15, two 15 min Labs raids; test preset: PMC extract window 88-92 % of raid
+time, extraction-operation chance 1.0, collector weight 0, blackout 0; restored after):
+- `labs-main` ran end to end three times and `labs-med` once: power button -> walk ~30 m to the elevator -> call ->
+  wait (exit status UncompleteRequirements -> AwaitsManualActivation) -> floor button (-> Countdown) -> extract.
+  4 PMCs extracted by elevator (one med extract via the 14 s watchdog at the door).
+- Bots do not step into the car: the car floor has no navmesh ("no interior NavMesh point"), so they stand in the
+  doorway (about 2 m from the floor button) for 5 s and are removed while the countdown runs.
+- `labs-parking` (console, alarm step skipped by the roll) and `labs-hangar` (console) worked up to the walk to the
+  gate; those squads were caught in fights, so a gate extract is not yet seen.
+- Also: `labs-parking` added (console -> optional alarm silence `00418` -> extract), and the built-in Fika bridge now
+  reports version 1.0.0 (was 1.3.0); it is embedded in ORBIT.dll and loaded only when `com.fika.core` is loaded.

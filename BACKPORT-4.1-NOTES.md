@@ -99,6 +99,10 @@ Defaults are unchanged in every fix. None of them changes looting pace.
     idles for the rest of the raid (`dispatch backoff` every 5 s). Fix in `SearchNear`: an empty pinned cell falls
     through to the neighbour scan. Same code on 4.1.
 
+17. **Labs power-gated exits never usable.** `HasBotUnreachableRequirement` refused `WorldEvent` exits even after the
+    power came on. Now skipped once the exit's status is `RegularMode`/`Countdown`. 4.1 source not checked here (no
+    4.1 ORBIT tree on this machine); check `WaypointSystem` there for the same switch.
+
 ## Not ready
 
 - **Old Gas gate hinge jam.** With the gate open, the navmesh corner through it hugs the hinge and bots stall

@@ -2603,6 +2603,10 @@ public partial class WaypointSystem
                 if (!NoBackpackExfil.CanPlan(squad, solo)) return true;
                 continue;
             }
+            // A world-event exit (Labs elevators and gates: power on) is usable once the game itself shows it open.
+            if (reqs[i].Requirement == ERequirementState.WorldEvent
+                && exfil.Status is EExfiltrationStatus.RegularMode or EExfiltrationStatus.Countdown)
+                continue;
             switch (reqs[i].Requirement)
             {
                 case ERequirementState.ScavCooperation:
