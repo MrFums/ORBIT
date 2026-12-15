@@ -1,20 +1,30 @@
 namespace Orbit.Server.Web;
 
-/// <summary>Patch notes shown on the Updates page, newest first. They ship inside the mod, so they show offline. 4.0.0 is
-/// the SPT 5.0 port; the rest are Chazut's releases for SPT 4.1 and earlier, from his GitHub releases, shortened.</summary>
+/// <summary>Patch notes shown on the Updates page, newest first. They ship inside the mod, so they show offline. 1.0.0 is
+/// ORBIT for SPT 5.0 (its own mod since 2026-12-15); the rest are Chazut's releases for SPT 4.1 and 4.0, from his GitHub
+/// releases, shortened, and marked legacy in their titles (Chazut's own 1.0.0 among them).</summary>
 public static class UpdateNotes
 {
     public sealed record Section(string Heading, string[] Items);
 
-    public sealed record Note(string Version, string Date, string Title, Section[] Sections);
+    public sealed record Note(string Version, string Date, string Title, Section[] Sections)
+    {
+        /// <summary>A release of Chazut's original ORBIT (SPT 4.1/4.0), not of ORBIT for SPT 5.0.</summary>
+        public bool Legacy => Title.Contains("legacy", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static readonly Note[] All =
     [
-        new("4.0.0", "Unreleased", "SPT 5.0",
+        new("1.0.0", "Unreleased", "SPT 5.0",
         [
             new("SPT 5.0", [
+                "ORBIT for SPT 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1; those notes are below, marked legacy.",
                 "Ported to SPT 5.0 (game 1.3.5) by Fums. Needs Pathing Fixes. Settings, presets and zones carry over.",
                 "SAIN is optional on SPT 5.0. Without it, bots fight with the game's own AI and every PMC squad uses the Average personality.",
+            ]),
+            new("Labs", [
+                "PMC squads power and call the main or med elevator, or open the hangar gate, to extract. Before, a squad carrying loot had no way out of Labs.",
+                "Now and then (15% of Labs raids by default, set on the Multi-step page) a squad goes down to the technical level and turns the lights off. Bring night vision.",
             ]),
             new("Padlocks (new in game 1.3)", [
                 "Bots open padlocked doors only from the padlock side, as a player shooting the lock would. The far side stays shut and they route round.",
@@ -47,7 +57,7 @@ public static class UpdateNotes
                 "Fika: built for Fika 3.0.0, not tested in a co-op raid yet.",
             ]),
         ]),
-        new("3.5.0", "2 Dec 2026", "Full loot sweeps and smarter squad routes",
+        new("3.5.0", "2 Dec 2026", "SPT 4.1 legacy: full loot sweeps and smarter squad routes",
         [
             new("Looting", [
                 "A loot objective has a 20% chance to become a full sweep: the squad checks every item and container it can reach in the area.",
@@ -67,7 +77,7 @@ public static class UpdateNotes
                 "Quest checks spread over several frames, and less memory churn in inventory checks.",
             ]),
         ]),
-        new("3.4.0", "28 Nov 2026", "Smarter scavenging and smoother extractions",
+        new("3.4.0", "28 Nov 2026", "SPT 4.1 legacy: smarter scavenging and smoother extractions",
         [
             new("New", [
                 "A bot with a full bag can drop cheaper stuff to fit something better.",
@@ -81,7 +91,7 @@ public static class UpdateNotes
                 "Reserve D-2 and Hermetic extracts resume after a fight. Fika packet error after extracting fixed.",
             ]),
         ]),
-        new("3.3.0", "23 Nov 2026", "SPT 4.1",
+        new("3.3.0", "23 Nov 2026", "SPT 4.1 legacy",
         [
             new("New", [
                 "Support for Fums' 1.3 Customs backport, with its own zones.",
@@ -93,13 +103,13 @@ public static class UpdateNotes
                 "Bots stuck behind the same grenade danger take a detour. Bots leave your Pack 'n' Strap belt alone.",
             ]),
         ]),
-        new("3.2.1", "19 Nov 2026", "SPT 4.1",
+        new("3.2.1", "19 Nov 2026", "SPT 4.1 legacy",
         [
             new("Fixes", [
                 "Fixed an extract countdown error that stopped Fika sync loading on Fika 2.4.6 headless.",
             ]),
         ]),
-        new("3.2.0", "19 Nov 2026", "SPT 4.1",
+        new("3.2.0", "19 Nov 2026", "SPT 4.1 legacy",
         [
             new("Changes", [
                 "Squads spread out and check their flanks and rear while moving.",
@@ -107,7 +117,7 @@ public static class UpdateNotes
                 "Fixes for door rushes at Dorms 314 and ULTRA Medical, corpse looting, and Fika car extracts.",
             ]),
         ]),
-        new("3.1.1", "11 Nov 2026", "SPT 4.1",
+        new("3.1.1", "11 Nov 2026", "SPT 4.1 legacy",
         [
             new("Changes", [
                 "Bots loot airdrops they reach instead of refusing, and keep a chosen airdrop through fights.",
@@ -116,7 +126,7 @@ public static class UpdateNotes
                 "New public API so other mods can take a bot off ORBIT or keep it awake.",
             ]),
         ]),
-        new("3.1.0", "31 Oct 2026", "SPT 4.1",
+        new("3.1.0", "31 Oct 2026", "SPT 4.1 legacy",
         [
             new("Changes", [
                 "Review a preset before applying it, with a per-map preview of each changed zone and point.",
@@ -125,7 +135,7 @@ public static class UpdateNotes
                 "Debug exports from the host or headless only when asked for.",
             ]),
         ]),
-        new("3.0.0", "26 Oct 2026", "SPT 4.1, with Fika addon 1.2.0",
+        new("3.0.0", "26 Oct 2026", "SPT 4.1 legacy, with Fika addon 1.2.0",
         [
             new("New", [
                 "Rush objectives: hunt spawns, search boss spots, loot marked rooms or custom targets.",
@@ -141,7 +151,7 @@ public static class UpdateNotes
                 "Lots of fixes for doors, airdrops, ambushes, waking placement and floating guns.",
             ]),
         ]),
-        new("2.1.1", "3 Oct 2026", "SPT 4.1",
+        new("2.1.1", "3 Oct 2026", "SPT 4.1 legacy",
         [
             new("Performance", [
                 "Fixed a big stutter on first Ghost activity. Bot wake-ups spread out (50 ms apart by default).",
@@ -151,7 +161,7 @@ public static class UpdateNotes
                 "Squadmates follow the corpse looter and cover nearby, and resume their objective after.",
             ]),
         ]),
-        new("2.1.0", "1 Oct 2026", "SPT 4.1",
+        new("2.1.0", "1 Oct 2026", "SPT 4.1 legacy",
         [
             new("Changes", [
                 "Ghost movement for vanilla bots and factions (UNTAR, RUAF, ISB, Black Division and others).",
@@ -160,7 +170,7 @@ public static class UpdateNotes
                 "Lots of movement, extraction and rescue fixes.",
             ]),
         ]),
-        new("2.0.0", "7 Sep 2026", "SPT 4.1",
+        new("2.0.0", "7 Sep 2026", "SPT 4.1 legacy",
         [
             new("New", [
                 "Ghost Mode: far-off bots sleep and keep moving cheaply.",
@@ -168,20 +178,20 @@ public static class UpdateNotes
                 "Bots don't path through minefields or border zones. Area roaming sliders per faction (thanks Andrewgdewar).",
             ]),
         ]),
-        new("1.3.0", "20 Aug 2026", "SPT 4.1",
+        new("1.3.0", "20 Aug 2026", "SPT 4.1 legacy",
         [
             new("Changes", [
                 "SPT 4.1 support. Fika door fix, corpse fixes, smarter extracts, spawn rescue rework, White Tusk support.",
             ]),
         ]),
-        new("1.2.1", "1 Jul 2026", "SPT 4.0",
+        new("1.2.1", "1 Jul 2026", "SPT 4.0 legacy",
         [
             new("Fixes", [
                 "Bots stop at shut and locked doors and open them, and doors they open stay open.",
                 "Bots go back to loot their own kills. 'Extract allowed for = None' blocks every extract.",
             ]),
         ]),
-        new("1.2.0", "30 Jun 2026", "SPT 4.0",
+        new("1.2.0", "30 Jun 2026", "SPT 4.0 legacy",
         [
             new("Changes", [
                 "Solo, emergency and loot extracts, and squad rally.",
@@ -189,14 +199,14 @@ public static class UpdateNotes
                 "Door unlocks only on the bot's own floor and nearby. Combine, Bloodhounds and ISB support.",
             ]),
         ]),
-        new("1.1.0", "15 Jun 2026", "SPT 4.0",
+        new("1.1.0", "15 Jun 2026", "SPT 4.0 legacy",
         [
             new("Changes", [
                 "Bots upgrade their guns, armour, rigs, bags, headsets and ammo from what they find.",
                 "Doors work properly, better multi-floor looting and patrols, player convergence back.",
             ]),
         ]),
-        new("1.0.0", "4 Jun 2026", "First release",
+        new("1.0.0", "4 Jun 2026", "SPT 4.0 legacy, first release",
         [
             new("What's in it", [
                 "Long-term squad objectives (kills, loot value, quests) and five SAIN personality types.",
