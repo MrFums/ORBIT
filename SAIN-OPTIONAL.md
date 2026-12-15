@@ -1,6 +1,6 @@
 # SAIN is optional on SPT 5.0: what changed, and how to undo it
 
-ORBIT 4.1 requires SAIN. On SPT 5.0 it is optional, so ORBIT can be released before SAIN is. This file lists every change
+ORBIT on SPT 4.1 requires SAIN. On SPT 5.0 it is optional, so ORBIT can be released before SAIN is. This file lists every change
 made for that (2026-12-12). It is the only place the undo steps live. 4.1 is unchanged.
 
 Every change in the C# source carries the tag `SAIN-OPTIONAL`: `grep -rn "SAIN-OPTIONAL" Orbit --include=*.cs`.
@@ -12,12 +12,12 @@ before. So the short version is enough to require SAIN again.
 
 **Short (recommended): require SAIN, keep the rest.**
 
-> Read `SAIN-OPTIONAL.md` in the ORBIT 5.0 repo and make SAIN a required dependency again: do edit 1, all the README.md edits and
+> Read `SAIN-OPTIONAL.md` in the ORBIT for 5.0 repo and make SAIN a required dependency again: do edit 1, all the README.md edits and
 > the UpdateNotes.cs edit. Leave the other edits alone. Then do the "After either version" steps.
 
 **Full: remove every change, so the source is as it was when 5.0 still required SAIN.**
 
-> Read `SAIN-OPTIONAL.md` in the ORBIT 5.0 repo and undo everything in it: do every edit in order, then the "Tests" section, then the
+> Read `SAIN-OPTIONAL.md` in the ORBIT for 5.0 repo and undo everything in it: do every edit in order, then the "Tests" section, then the
 > "After either version" steps. `grep -rn "SAIN-OPTIONAL\|SainLoaded\|SainGuid" Orbit --include=*.cs` must find nothing at the end.
 
 For the short version, edit 1's replacement is right as it stands (the `SainGuid` constant stays, still used elsewhere).

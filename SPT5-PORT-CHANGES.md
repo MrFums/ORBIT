@@ -878,3 +878,17 @@ time, extraction-operation chance 1.0, collector weight 0, blackout 0; restored 
   gate; those squads were caught in fights, so a gate extract is not yet seen.
 - Also: `labs-parking` added (console -> optional alarm silence `00418` -> extract), and the built-in Fika bridge now
   reports version 1.0.0 (was 1.3.0); it is embedded in ORBIT.dll and loaded only when `com.fika.core` is loaded.
+
+Version text clean-up (2026-12-15): user-facing text still named Chazut-era versions as if they were this mod's. The
+Ghost Mode and Zone editor pages showed a "New in 2.0" chip (removed: both came over from ORBIT 2.x on SPT 4.1). The
+Fika README said "requires ORBIT 3.0.0" and "embedded bridge 1.3.0" (removed). `CHANGELOG.md` now starts with the
+1.0.0 notes (taken from `UpdateNotes.cs`), and its older headings are "SPT 4.1 legacy". `ROADMAP.md`, `SAIN-OPTIONAL.md`
+and two README lines now say which ORBIT they mean. New guard `tests/version-text-check.py`, run first by
+`run-port-checks.py` and `run-all-port.py`, fails when any of these happens:
+- the version constants (plugin, Fika bridge, server metadata, csproj), the newest update note, the CHANGELOG head and
+  the README disagree;
+- an older update note or CHANGELOG entry isn't marked legacy;
+- the CHANGELOG lacks a line of the newest update note;
+- a tracked .md/.razor/.cs file outside the legacy and history docs names another ORBIT version ("ORBIT 3.0",
+  "New in 2.0", "since 2.1", "bridge 1.3.0") on a line that doesn't say legacy, SPT 4.0/4.1 or Chazut.
+For a version bump, change all the sites, put the new update note first and copy it to the CHANGELOG.

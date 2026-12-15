@@ -1,8 +1,6 @@
-# ORBIT roadmap
+# ORBIT for 5.0 roadmap
 
-## Planned for 3.1.1
-
-Target release: early in the week of November 9, 2026 (tentative).
+## SPT 4.1 legacy: planned for ORBIT 3.1.1 (shipped)
 
 - Implemented: [per-bot control API](BOT_CONTROL_API.md) for Harmony/PBT and other integrations. The calling mod explicitly excludes a bot with `ExcludeBot` (wake and release control), then can restore normal ORBIT/Ghost eligibility with `EnableBot`. Reapply exclusions on each spawn. Automated checks pass; in-raid PBT validation is still pending.
 

@@ -4,7 +4,7 @@
 ORBIT on the host, every playing client and the headless client if used. Remove the legacy
 `Orbit.Fika.dll`; a separate addon is no longer needed. Solo does not load this component.
 
-The embedded bridge 1.3.0 adds car extraction state and final bot pose synchronization:
+The embedded bridge adds car extraction state and final bot pose synchronization:
 
 - Cars used by ORBIT share starts, cancellations and departures, including after reconnection.
   Player payment and eligibility stay native. Ordinary exits keep their existing behavior.
@@ -31,7 +31,7 @@ This capability is negotiated through the existing handshake; older addons recei
 The integration synchronizes the host's Ghost firefight shot timing and stops queued audio when a shooter dies, wakes or leaves the fight.
 
 It retains PiP Disabler scoped wake synchronization and synchronization of switches activated by ORBIT's multi-step objectives,
-alongside door synchronization and Ghost fight audio. It requires ORBIT 3.0.0 or newer. Use the
+alongside door synchronization and Ghost fight audio. Use the
 same ORBIT client build on the host or headless and every playing client.
 Older addons do not synchronize these switch interactions. Door compatibility is requested once
 per network session, with a warning if the host does not respond; use matching addon versions.

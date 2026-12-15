@@ -31,7 +31,7 @@ Bots pursue objectives, loot, upgrade their gear and extract. Ghost Mode keeps d
 
 ## SPT 5.0 port
 
-ORBIT 3.5.0 ported to SPT 5.0 (EFT 1.3.5, IL2CPP, BepInEx 6). It keeps ORBIT's behaviour. Everything that goes beyond the port is listed in [SPT5-PORT-CHANGES.md](SPT5-PORT-CHANGES.md).
+ORBIT for 5.0 is Chazut's ORBIT 3.5.0 (SPT 4.1) ported to SPT 5.0 (EFT 1.3.5, IL2CPP, BepInEx 6). It keeps ORBIT's behaviour. Everything that goes beyond the port is listed in [SPT5-PORT-CHANGES.md](SPT5-PORT-CHANGES.md).
 
 | Change | What you can notice |
 |---|---|
@@ -250,7 +250,7 @@ For ORBIT's new systems, I've taken care not to copy code from other mod reposit
 
 That experience changed how I approach sharing my work: check permissions first, be clear about what comes from other projects, and own my mistakes. The credits are part of that history.
 
-**ORBIT 3.0 is a very different mod from its first release.** Everything has been rebuilt except Phobos's advection system, and many custom features have been added along the way. Please judge ORBIT for what it is today, rather than for its first version or how it started.
+**ORBIT 3.0 (SPT 4.1) is a very different mod from its first release.** Everything has been rebuilt except Phobos's advection system, and many custom features have been added along the way. Please judge ORBIT for what it is today, rather than for its first version or how it started.
 
 ## Credits & support
 

@@ -1,4 +1,52 @@
-# ORBIT 3.5.0 | Full loot sweeps and smarter squad routes
+# ORBIT for 5.0 1.0.0 | SPT 5.0
+
+## SPT 5.0
+
+- ORBIT for 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1; those notes are below, marked legacy.
+- Ported to SPT 5.0 (game 1.3.5) by Fums. Needs Pathing Fixes. Settings, presets and zones carry over.
+- SAIN is optional on SPT 5.0. Without it, bots fight with the game's own AI and every PMC squad uses the Average personality.
+
+## Labs
+
+- PMC squads power and call the main or med elevator, or open the hangar gate, to extract. Before, a squad carrying loot had no way out of Labs.
+- Now and then (15% of Labs raids by default, set on the Multi-step page) a squad goes down to the technical level and turns the lights off. Bring night vision.
+
+## Padlocks (new in game 1.3)
+
+- Bots open padlocked doors only from the padlock side, as a player shooting the lock would. The far side stays shut and they route round.
+- Padlocked loot crates are opened and looted.
+- PMCs that spawn behind the Old Gas padlocked gate on Customs walk up and shoot the padlock instead of standing there.
+
+## Movement
+
+- Fixed bots stopping at some door thresholds as if they were a drop, and staying boxed in the room.
+- Fixed the stuck-bot rescue putting a bot back in the pocket it couldn't get out of.
+- Fixed bots that opened a door while asleep ending up cut off next to it and hopping on the spot. They step out of the door's way now.
+- Fixed bots getting stuck on doors: a bot pressed against a shut door opens it, and one blocked by an open door walks round it.
+- Fixed bots walking into fences and walls the walkable area runs through. They route round the spot now.
+- Fixed bots jamming on the hinge side of the open Old Gas gate. The game leaves an invisible copy of the shut gate in the doorway, so ORBIT turns it off while the gate is open.
+- Fixed squads replanning the same blocked airdrop route forever. They give up on that airdrop after three tries.
+- Fixed squads on a rush wandering for minutes round a spot they couldn't reach. They move on after three tries that get no closer.
+- Fixed a bot stuck behind something it can't walk through (a tarp, a fence) never being rescued when every way out passed that spot.
+- Fixed exits ORBIT lost at raid start (Lighthouse Path to Shoreline and the grotto scav exit, Interchange Emercom, Railway, Scav Camp and the car exit), which left some squads with nowhere to extract.
+- Fixed scav squads standing still for the rest of the raid after their target turned out to be unreachable.
+
+## Looting
+
+- Fixed bots valuing ammo boxes, ammo stacks and modded guns as the bare item, so they left full ammo boxes behind as junk.
+- Fixed bots judging armour and helmets without their plates (the class has been on the plates since game 0.14), so armour swaps were close to random.
+- Fixed bots that woke up mid-loot finishing it with no animation, items jumping straight into their bag.
+- Bots on patrol reload a gun that's 70% loaded or less.
+
+## Zones
+
+- Interchange zones match the current map (Bear camp and two camp areas). The zone editor lists the new 1.3.5 zones on every map and drops the ones the game removed.
+
+## Not tested yet
+
+- Fika: built for Fika 3.0.0, not tested in a co-op raid yet.
+
+# SPT 4.1 legacy: ORBIT 3.5.0 | Full loot sweeps and smarter squad routes
 
 Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine handling after weapon swaps, and faster inventory checks! [PR #23](https://github.com/Chazut/ORBIT/pull/23)
 
@@ -32,7 +80,7 @@ Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine hand
 - Spread quest reachability checks over multiple frames during objective generation and avoid a second scene scan for late-loading quest triggers.
 - Avoid loading unrelated recorded routes when a squad selects a sniper position, and reduce allocations in frequent inventory checks.
 
-# ORBIT 3.4.0 | Smarter scavenging and smoother extractions
+# SPT 4.1 legacy: ORBIT 3.4.0 | Smarter scavenging and smoother extractions
 
 ## Features
 
@@ -56,7 +104,7 @@ Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine hand
 - **Fika hosts.** Fixed the packet cleanup error that could appear after extracting.
 - **Diagnostic stutters.** Performance logging now runs off the game thread.
 
-# ORBIT 3.3.0
+# SPT 4.1 legacy: ORBIT 3.3.0
 
 ## Features
 
@@ -74,14 +122,14 @@ Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine hand
 - **Grenade avoidance.** Bots repeatedly interrupted by the same danger can take a detour and continue toward their objective.
 - **Player belts.** Bots looting your body leave your equipped Pack 'n' Strap belt and everything inside it alone.
 
-# ORBIT 3.2.1
+# SPT 4.1 legacy: ORBIT 3.2.1
 
 ## Fixes
 
 - **Fika headless startup.** Fixed an extraction countdown error that could stop ORBIT's co-op sync from loading on Fika 2.4.6, even with Ghost Mode off. Thanks to RetroLogic for the report and log!
 - **Clearer error reports.** If Fika sync fails to start, ORBIT keeps the original error in the log and reports any cleanup issues separately.
 
-# ORBIT 3.2.0
+# SPT 4.1 legacy: ORBIT 3.2.0
 
 ## Features
 
@@ -98,7 +146,7 @@ Big thanks to **darkarchon** for the door and ledge fixes, smarter magazine hand
 - **Corpse looting** keeps bots crouched until they finish or are interrupted.
 - **Fika sync** is more reliable for car extracts and the positions of dead bots.
 
-# ORBIT 3.1.1
+# SPT 4.1 legacy: ORBIT 3.1.1
 
 For SPT 4.1.x. Changes since ORBIT 3.1.0. This patch focuses on looting, movement, Ghost transitions and objective recovery, and adds a public API for other mods.
 
@@ -158,7 +206,7 @@ For SPT 4.1.x. Changes since ORBIT 3.1.0. This patch focuses on looting, movemen
 
 Thanks again to R_F, Kaanori, Scootis_McPootis, Harmony, DeepMitze and everyone who supplied reports and raid logs.
 
-# ORBIT 3.1.0
+# SPT 4.1 legacy: ORBIT 3.1.0
 
 For SPT 4.1.x. Changes since ORBIT 3.0.0. Fika addon 1.2.0 remains compatible and unchanged.
 
@@ -197,7 +245,7 @@ For SPT 4.1.x. Changes since ORBIT 3.0.0. Fika addon 1.2.0 remains compatible an
 - Update both ORBIT client and server files. For Fika, use ORBIT 3.1.0 and addon 1.2.0 on the host/headless and every playing client.
 - Existing presets and settings are preserved. Refresh the web UI after updating, using Ctrl+Shift+R if it is cached.
 
-# ORBIT 3.0.0 + Fika Addon 1.2.0
+# SPT 4.1 legacy: ORBIT 3.0.0 + Fika Addon 1.2.0
 
 For SPT 4.1.x. Cumulative changes since ORBIT 2.1.1 and Fika addon 1.1.0, including the 3.0 betas and addon release candidates.
 
