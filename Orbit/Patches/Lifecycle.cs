@@ -25,6 +25,15 @@ public class OrbitInitPatch : ModulePatch
     public static void Postfix(BotsController __instance)
     {
         Log.Debug("Initializing ORBIT runtime");
+        // SPT 5.0: scripted maps (Icebreaker, Terminal, the tutorial) keep the game's AI. No runtime is made, so the
+        // tick, the brain layer and the bypass patches all see "ORBIT not initialised" and leave every bot native.
+        var mapId = Singleton<GameWorld>.Instance?.LocationId;
+        if (ScriptedMaps.IsScripted(mapId))
+        {
+            OrbitTickPatch.Controller = null;
+            Log.Always($"ORBIT is off on {mapId}: scripted map, every bot keeps the game's AI");
+            return;
+        }
         OrbitTickPatch.Controller = __instance;
         BotHealingFixesCompat.Enable();
 

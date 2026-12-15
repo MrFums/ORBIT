@@ -729,3 +729,39 @@ Raid231Harness was out of the suite and broken (stale doubles); its doubles are 
 Test headless Reserve, SAIN, COMET and the Mixer off, 3 raiders force-spawned 60 s in (`RaidTest.forcespawn.txt`, new):
 raiders keep the game's brain (ORBIT excludes them), patrol, loot asleep through native ghost loot and won a ghost
 skirmish against a PMC squad. 14 scavs, 12 PMCs, Glukhar + 2, 0 ORBIT errors (`r1-reserve-nosain-raiders.log`).
+
+## Off on scripted maps (2026-12-14)
+
+ORBIT used to run on every map, so its layer could take bots on scripted maps off the game's own scripted behaviour.
+It now stays off on scripted maps: `Icebreaker`,
+`Terminal`, `Terminal_ui` and the tutorial `Sandbox_start` (`Helpers/ScriptedMaps.cs`). `OrbitInitPatch` makes no
+runtime there and logs `ORBIT is off on <map>: scripted map, every bot keeps the game's AI`; `OrbitBrainLayer` sees no
+runtime and marks every bot excluded, so the layer never activates. Proven on Icebreaker (test headless, 3 min): the
+line logged, 6 exUsec all `excluded=True`, 0 ORBIT errors. Not raid-tested: Terminal (disabled in SPT 5.0's database;
+`Terminal_ui` is a locked placeholder whose start fails in the server's loot generator) and the tutorial (Fika
+Headless can't start it, ISSUES-LOG 44). Left as is: PMC brains lose the native `LootPatrol` layer at plugin load
+(`Plugin.cs`), on these maps too.
+
+## Exit reach 30 m, and the exits bots still can't reach (2026-12-15)
+
+`ExfilNavigation.ApproachReach` 25 m -> 30 m (user's call). It brings back two exits whose navmesh ends just outside the
+trigger: Interchange car exit `ex_interchange_pmc_auto` (26 m; only some raids have it) and Lighthouse grotto scav exit
+`EXFIL_SCAV_Hideout_at_the_grotto` (27 m). A bot there walks to the mesh edge and the 15 s outside-trigger fallback
+extracts it, up to 30 m from the exit. ExtractionHarness: 26 m accepted, 35 m lost.
+
+Still unreachable after the two-pass sweep (13 maps x2, 2026-12-14). ORBIT skips them and picks another exit; nothing
+breaks. None can be fixed inside ORBIT's exit code without bots leaving from far away:
+
+| Map | Exit (trigger object) | Nearest bot navmesh | What it would take |
+|---|---|---|---|
+| Shoreline | `exit_trigger` at about (-543, -18, -378) | 32 m outside | navmesh link or patch from the mesh edge into the trigger (Pathing Fixes) |
+| Shoreline | `secretExit` | 35 m outside | same |
+| Woods | `wood_Sniper_exit` | 44 m outside | same |
+| Streets | `exit_trigger` at about (-150, 3, 500) | 47 m outside | same |
+| Lighthouse | Coastal South Road (PMC and scav) | none within 80 m | new navmesh baked for that road (a navmesh bundle, like the old Better Navmesh maps) |
+| Lighthouse | `secretExit` | none within 80 m | same |
+| Shoreline | Lighthouse Road (`exit_var2_LIGHTHOUSE_ROAD`) | none within 80 m | same |
+
+Raising the reach again would cover the 32-47 m rows, but bots would vanish 30-47 m from the exit. A navmesh link
+(an off-mesh connection from the mesh edge to a point inside the trigger) is the clean fix for those; the "none within
+80 m" rows need new walkable navmesh, which only a baked navmesh bundle gives.

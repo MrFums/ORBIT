@@ -11,7 +11,8 @@ internal static class ExfilNavigation
     // SPT 5.0 (1.3.5): the bot navmesh now stops ~20 m short of some map-edge exits (Interchange Emercom and
     // Railway, PMC and scav). Was 15 m. The bot walks to the mesh edge and GotoObjectiveAction's 15 s
     // outside-trigger fallback extracts it there, as it already did for any exit it could not step inside.
-    private const float ApproachReach = 25f;
+    // 30 m (was 25) also takes the Interchange car exit (mesh ends 26 m out) and the Lighthouse grotto scav exit (27 m).
+    private const float ApproachReach = 30f;
 
     internal static bool TryApproachPoint(ExfiltrationPoint exfil, out Vector3 position)
     {

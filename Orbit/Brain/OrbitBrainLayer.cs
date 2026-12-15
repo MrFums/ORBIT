@@ -212,7 +212,8 @@ public class OrbitBrainLayer : CustomLayer
         _orbit = OrbitSingleton<OrbitManager>.Instance;
         _brain = botOwner.Brain.BaseBrain;
         _restoreControl = AttachAgent;
-        _excluded = IsExcludedRole(botOwner);
+        // SPT 5.0: no runtime (a scripted map, see ScriptedMaps): stay off for good so the bot keeps the game's AI.
+        _excluded = _orbit == null || IsExcludedRole(botOwner);
         var excluded = _excluded || Orbit.Api.OrbitBotControl.IsBotExcluded(botOwner);
         try
         {

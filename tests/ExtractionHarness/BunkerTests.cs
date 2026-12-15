@@ -84,12 +84,14 @@ static class BunkerTests
             check(ExfilNavigation.TryApproachPoint(exfil,out var road) && road.y==8f && NavMesh.Queries<=25*13,"huge sunk trigger finds the road inside it with bounded work");
             NavMesh.Sampler=(p,r)=>Mathf.Abs(p.y-8f)<=2.5f||Mathf.Abs(p.y-20f)<=2.5f?new(p.x,p.y<14f?8f:20f,p.z):null;
             check(ExfilNavigation.TryApproachPoint(exfil,out road) && road.y==8f,"huge trigger keeps the lowest surface");
-            // 5.0: navmesh stops 20 m short of the trigger (Interchange Emercom/Railway): approach at the mesh edge; 30 m stays lost.
+            // 5.0: navmesh stops 20 m short of the trigger (Interchange Emercom/Railway): approach at the mesh edge up to 30 m; 35 m stays lost.
             var meshEnd=new Vector3(60,8,0);
             NavMesh.Sampler=(p,r)=>Mathf.Abs(p.y-8f)<=2.5f&&(p-meshEnd).magnitude<=r?meshEnd:null;
             check(ExfilNavigation.TryApproachPoint(exfil,out road) && (road-meshEnd).sqrMagnitude<.0001f,"navmesh ending 20m outside the trigger gives an approach point");
-            meshEnd=new Vector3(70,8,0);
-            check(!ExfilNavigation.TryApproachPoint(exfil,out _),"navmesh 30m outside the trigger stays lost");
+            meshEnd=new Vector3(66,8,0);
+            check(ExfilNavigation.TryApproachPoint(exfil,out road) && (road-meshEnd).sqrMagnitude<.0001f,"navmesh ending 26m outside the trigger (Interchange car exit) gives an approach point");
+            meshEnd=new Vector3(75,8,0);
+            check(!ExfilNavigation.TryApproachPoint(exfil,out _),"navmesh 35m outside the trigger stays lost");
             collider.bounds=new(){Spatial=true,min=new(-5,0,-5),max=new(5,2,5)};
             NavMesh.Queries=0;NavMesh.Sampler=(p,r)=>null;
             check(!ExfilNavigation.TryApproachPoint(exfil,out _) && NavMesh.Queries==25,"short trigger approach scan unchanged");
