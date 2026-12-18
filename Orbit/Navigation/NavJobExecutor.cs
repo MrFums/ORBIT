@@ -55,9 +55,16 @@ public class NavJobExecutor(int batchSize = 5)
             var path = new NavMeshPath();
             NavMesh.CalculatePath(job.Origin, job.Target, NavMesh.AllAreas, path);
             job.Status = path.status;
+            var corners = path.corners;
+            // Long routes can come back partial from the search limit alone (Reserve D-2).
+            if (PathStitch.TryStitch(job.Origin, job.Target, job.Status, corners, out var stitched))
+            {
+                job.Status = NavMeshPathStatus.PathComplete;
+                corners = stitched;
+            }
             if (job.Travel != null && TravelPlanner != null && job.Status == NavMeshPathStatus.PathComplete)
-                TravelPlanner.Submit(job, path.corners, Time.time);
-            else job.Path = path.corners;
+                TravelPlanner.Submit(job, corners, Time.time);
+            else job.Path = corners;
             counter++;
         }
         if (TravelPlanner != null)

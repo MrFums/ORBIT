@@ -19,7 +19,6 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
 {
     public override void Start() { }
     public override void Stop() { }
-    private readonly PatrolMedicalCare _care = new();
     private float _nextCheck = Time.time + (uint)botOwner.Id * 37u % 100u * .1f;
 
     public override void Update(CustomLayer.ActionData data)
@@ -32,9 +31,9 @@ internal class IdleAction(BotOwner botOwner) : CustomLogic(botOwner)
             _nextCheck = now + 1f;
             return;
         }
-        _nextCheck = now + 10f;
-        _care.Check(agent, now);
+        agent.PatrolCare.Check(agent, now);
         PatrolReload.Check(agent);
+        _nextCheck = now + (agent.PatrolCare.FollowUp || agent.PatrolCare.Surgery.Requested ? 1f : 10f);
     }
 }
 
@@ -85,6 +84,8 @@ public class OrbitBrainLayer : CustomLayer
     private static bool _vanillaRaiders;
     private static bool _vanillaRogues;
     private static bool _vanillaBloodhounds;
+    private static bool _vanillaBlackDivision;
+    private static bool _vanillaRuaf;
     internal static bool LegacyUntarHunts { get; set; }
 
     /// <summary>
@@ -117,6 +118,8 @@ public class OrbitBrainLayer : CustomLayer
     public static void SetVanillaRaiderExclusion(bool excluded) => _vanillaRaiders = excluded;
     public static void SetVanillaRogueExclusion(bool excluded) => _vanillaRogues = excluded;
     public static void SetVanillaBloodhoundExclusion(bool excluded) => _vanillaBloodhounds = excluded;
+    public static void SetVanillaBlackDivisionExclusion(bool excluded) => _vanillaBlackDivision = excluded;
+    public static void SetVanillaRuafExclusion(bool excluded) => _vanillaRuaf = excluded;
 
     /// <summary>The spawn id of a MoreBotsAPI hunt squad member, null for everything else.</summary>
     private static string HuntSpawnId(BotOwner botOwner)
@@ -132,10 +135,18 @@ public class OrbitBrainLayer : CustomLayer
         }
     }
 
+    private static bool IsPlayerScav(Profile profile) => profile != null &&
+        (profile.WillBeAPlayerScav() || !string.IsNullOrEmpty(profile.Info?.MainProfileNickname) ||
+         profile.Info?.Nickname?.Contains(" (") == true);
+
     private static bool IsExcludedRole(BotOwner botOwner)
     {
         var role = botOwner?.Profile?.Info?.Settings?.Role;
         if (!role.HasValue) return false;
+
+        // A player scav may borrow Killa's brain. Never claim its native owner or other roles.
+        if (botOwner.Brain?.BaseBrain?.ShortName() == nameof(Orbit.Interop.BsgBrain.Killa) &&
+            (role.Value != EFT.WildSpawnType.assault || !IsPlayerScav(botOwner.Profile))) return true;
 
         // White Tusks always keep ISB's behaviour, independently of the takeover toggle.
         if (IsbRolePolicy.IsWhiteTusk((int)role.Value))
@@ -149,6 +160,7 @@ public class OrbitBrainLayer : CustomLayer
         // fall through to the toggle logic below.
         switch (role.Value)
         {
+            case EFT.WildSpawnType.bossKilla:
             case EFT.WildSpawnType.bossGluhar:
             case EFT.WildSpawnType.followerGluharScout:
                 return true;
@@ -175,7 +187,7 @@ public class OrbitBrainLayer : CustomLayer
 
         if (_vanillaScavs && role.Value.IsScav())
         {
-            var isPlayerScav = botOwner?.Profile != null && botOwner.Profile.WillBeAPlayerScav();
+            var isPlayerScav = IsPlayerScav(botOwner?.Profile);
             if (!isPlayerScav) return true;
         }
 
@@ -200,6 +212,16 @@ public class OrbitBrainLayer : CustomLayer
         }
 
         if (_vanillaBloodhounds && role.Value.IsBloodhound())
+        {
+            return true;
+        }
+
+        if (_vanillaBlackDivision && role.Value.IsBlackDivision())
+        {
+            return true;
+        }
+
+        if (_vanillaRuaf && role.Value.IsRuaf())
         {
             return true;
         }
@@ -324,6 +346,12 @@ public class OrbitBrainLayer : CustomLayer
                 _agent.Stuck.Recovery.CancelHandoff();
                 Log.Debug($"{_agent} stopping builtin bot mover");
                 mover.Stop();
+                const float PostCombatHoldSeconds = 5f;
+                if (Time.time - _sainCombatEndedAt < 1f)
+                {
+                    _agent.PostCombatHoldUntil = Time.time + PostCombatHoldSeconds;
+                    Log.Debug($"{_agent} post-combat hold {PostCombatHoldSeconds:F0}s: no task, path or turn until SAIN stays out");
+                }
                 _agent.IsActive = true;
             }
             else
@@ -332,6 +360,7 @@ public class OrbitBrainLayer : CustomLayer
                     Log.Info($"{_agent} dormant body handed to BSG layer {layerName} (priority {layer.Priority})");
                 if (wasActive)
                 {
+                    _agent.PatrolCare.Release();
                     // Release our path/loot pause now, before the new layer starts its action.
                     // Deferred loot cleanup must not unpause a mover subsequently owned by SAIN.
                     mover.Pause = false;
@@ -384,11 +413,14 @@ public class OrbitBrainLayer : CustomLayer
             }
             return true;
         }
-        if (!Plugin.CometLoaded)
+        var handoff = Plugin.TacticalHandoff.For(BotOwner.ProfileId);
+        if (!Plugin.TacticalHandoff.Standalone)
         {
             bool btrDanger = false;
             try { btrDanger = BotOwner.BewareBTR?.ShallRunAway() == true; } catch { }
-            if (btrDanger || _nativeDangerLayer) _nativeDangerGrace.Observe(Time.time);
+            // AvoidDanger has higher priority. When we are polled it has already declined
+            // this tick. Its cached name can persist until we take over again.
+            if (btrDanger) _nativeDangerGrace.Observe(Time.time);
             if (_nativeDangerGrace.Blocks(Time.time))
             {
                 if (Time.time >= _dangerReportAt)
@@ -402,9 +434,10 @@ public class OrbitBrainLayer : CustomLayer
         var timeSinceSainCombatEnded = _sainCombatActive ? 0f : Time.time - _sainCombatEndedAt;
         var medicineUsing = BotOwner.Medecine?.Using == true;
         var medicalHands = BotOwner.GetPlayer?.HandsController is IMedsController;
+        _agent.PatrolCare.ObserveHands(medicineUsing, medicalHands);
         var underFire = BotOwner.Memory.IsUnderFire;
         var active = OrbitControlPolicy.CanTakeControl(false, _sainCombatActive, underFire,
-            timeSinceSainCombatEnded, medicineUsing, medicalHands, Plugin.CometLoaded);
+            timeSinceSainCombatEnded, medicineUsing, medicalHands, (handoff & Orbit.Interop.HandoffCapabilities.Recovery) != 0, _agent.PatrolCare.OwnsTreatment);
 
         if (active != _lastIsActive || !active && Time.time - _lastIsActiveDiagAt > 5f)
         {

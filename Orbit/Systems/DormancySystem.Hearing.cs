@@ -182,6 +182,8 @@ public partial class DormancySystem
             case GhostHearingCategory.Raiders:
             case GhostHearingCategory.Rogues:
             case GhostHearingCategory.Bloodhounds:
+            case GhostHearingCategory.BlackDivision:
+            case GhostHearingCategory.Ruaf:
             case GhostHearingCategory.OtherVanilla:
                 return (ClampHearingRange(_cfg.GhostHearingVanillaRange, 200f),
                     ClampHearingRange(_cfg.GhostHearingVanillaSuppressedRange, 80f));
@@ -190,7 +192,6 @@ public partial class DormancySystem
             case GhostHearingCategory.RoguesVsRaiders:
             case GhostHearingCategory.ArmyOfTwo:
             case GhostHearingCategory.Isb:
-            case GhostHearingCategory.BlackDivision:
                 return (ClampHearingRange(_cfg.GhostHearingFactionsRange, 350f),
                     ClampHearingRange(_cfg.GhostHearingFactionsSuppressedRange, 120f));
             default: return (0f, 0f);
@@ -385,6 +386,7 @@ public partial class DormancySystem
             GhostHearingCategory.ArmyOfTwo => _cfg.GhostHearingArmyOfTwoPct,
             GhostHearingCategory.Isb => _cfg.GhostHearingIsbPct,
             GhostHearingCategory.BlackDivision => _cfg.GhostHearingBlackDivisionPct,
+            GhostHearingCategory.Ruaf => _cfg.GhostHearingRuafPct,
             _ => 0, // Unclassified vanilla roles never investigate; no configurable fallback.
         };
         return Mathf.Clamp(percent, 0, 100) / 100f;

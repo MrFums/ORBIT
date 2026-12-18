@@ -62,6 +62,20 @@
             <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostFightSounds" Label="Ghost fight sounds"
                          Tooltip="ON (default): a simulated fight plays a burst of distant gunfire at its location, using the fighters' real weapon sounds, so you can hear where the off-screen action is and go investigate. Only plays when you are close enough to hear it." />
         }
+        <div class="mt-3"></div>
+        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.MaxAwakeBots" Label="Maximum awake bots"
+                     Min="0" Max="100" Step="1"
+                     Tooltip="Set to 0 for no limit. Lower values can save CPU time by keeping distant groups in Ghost Mode, even inside the usual wake distance. Counts individual bots across ORBIT and eligible vanilla groups. At capacity, proximity to another bot only triggers wakes within 25 m or your shorter configured range. Applies next raid." />
+        <MudText Typo="Typo.body2" Class="mb-2" Style="opacity:.7">
+            @if (Cfg.GhostMode.MaxAwakeBots > 0)
+            {
+                <span>Nearest groups get priority. Squads stay together. Close encounters, visible bots and ongoing fights can temporarily exceed the limit.</span>
+            }
+            else
+            {
+                <span>Unlimited. Set a maximum to reduce CPU use in crowded raids.</span>
+            }
+        </MudText>
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.FullSleep" Label="Let everyone sleep"
                      Tooltip="ON (default): no population floor — far from every human, the whole map may sleep. Maximum performance. OFF: the minimum below is kept awake as a permanent real-world backdrop." />
         @if (!Cfg.GhostMode.FullSleep)
@@ -70,11 +84,15 @@
             <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.MinAwakeBots" Label="Minimum awake bots"
                          Min="0" Max="30" Step="1"
                          Tooltip="Population floor: keeps at least this many bots awake, meaning PMCs, PlayerScavs, and any type whose default-dormant toggle below is OFF. Default-dormant types never take a floor slot. On small maps the floor self-caps so everything can still sleep." />
+            @if (Cfg.GhostMode.MaxAwakeBots > 0 && Cfg.GhostMode.MinAwakeBots > Cfg.GhostMode.MaxAwakeBots)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Warning">The maximum takes priority over the minimum.</MudText>
+            }
         }
     </SettingsCard>
 
     <SettingsCard Title="Ghost hearing" OnReset="ResetHearing" ResetDisabled="GhostSettingsDisabled"
-                  Subtitle="Investigate real and simulated gunfire while in Ghost. Includes vanilla bots and supported factions; UNTAR/RUAF checkpoint guards keep their posts.">
+                  Subtitle="Investigate real and simulated gunfire while in Ghost. Includes vanilla bots, Black Division and RUAF.">
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.GhostHearing" Label="Investigate gunfire while in Ghost"
                      Tooltip="Hear real gunfire and simulated fights within the distances configured below. Eligible groups may leave their current route to investigate. Saves apply from the next raid." />
         @if (Cfg.GhostMode.GhostHearing)
@@ -97,7 +115,7 @@
                                          Adornment="Adornment.End" AdornmentText="m" />
                     </MudItem>
                     <MudItem xs="12" sm="4">
-                        <MudTooltip Text="Scavs, bosses and followers, Goons, Cultists, Raiders, Rogues and Bloodhounds.">
+                        <MudTooltip Text="Scavs, bosses and followers, Goons, Cultists, Raiders, Rogues, Bloodhounds, Black Division and RUAF.">
                             <MudText Typo="Typo.body2">Vanilla bots</MudText>
                         </MudTooltip>
                     </MudItem>
@@ -111,8 +129,10 @@
                                          Min="50f" Max="1000f" Step="10f" Format="0" Variant="Variant.Outlined" Margin="Margin.Dense"
                                          Adornment="Adornment.End" AdornmentText="m" />
                     </MudItem>
+                    @if (ShowFactionMods)
+                    {
                     <MudItem xs="12" sm="4">
-                        <MudTooltip Text="UNTAR / RUAF hunters, Raiders vs Rogues, Rook and Tombstone, ISB and Black Division.">
+                        <MudTooltip Text="Supported faction mods (none is out for SPT 5.0 yet).">
                             <MudText Typo="Typo.body2">Modded factions</MudText>
                         </MudTooltip>
                     </MudItem>
@@ -126,6 +146,7 @@
                                          Min="50f" Max="1000f" Step="10f" Format="0" Variant="Variant.Outlined" Margin="Margin.Dense"
                                          Adornment="Adornment.End" AdornmentText="m" />
                     </MudItem>
+                    }
                 </MudGrid>
             </details>
             <details class="mb-3">
@@ -200,6 +221,14 @@
                         <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBloodhoundsPct" Label="Bloodhounds" Unit="%" Min="0" Max="100" Step="1" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
+                        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBlackDivisionPct" Label="Black Division" Unit="%" Min="0" Max="100" Step="1" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingRuafPct" Label="RUAF" Unit="%" Min="0" Max="100" Step="1" />
+                    </MudItem>
+                    @if (ShowFactionMods)
+                    {
+                    <MudItem xs="12" sm="6">
                         <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingUntarRuafHuntersPct" Label="UNTAR / RUAF hunters" Unit="%" Min="0" Max="100" Step="1" />
                     </MudItem>
                     <MudItem xs="12" sm="6">
@@ -211,9 +240,7 @@
                     <MudItem xs="12" sm="6">
                         <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingIsbPct" Label="ISB (including White Tusk)" Unit="%" Min="0" Max="100" Step="1" />
                     </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <OrbitSlider Disabled="GhostSettingsDisabled" T="int" @bind-Value="Cfg.GhostMode.GhostHearingBlackDivisionPct" Label="Black Division" Unit="%" Min="0" Max="100" Step="1" />
-                    </MudItem>
+                    }
                 </MudGrid>
             </details>
         }
@@ -227,6 +254,8 @@
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantCultists" Label="Cultists" />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantRaiders" Label="Raiders and rogues" />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantBloodhounds" Label="Bloodhounds" />
+        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantBlackDivision" Label="Black Division" />
+        <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantRuaf" Label="RUAF" />
         <OrbitSwitch Disabled="GhostSettingsDisabled" @bind-Value="Cfg.GhostMode.DormantOthers" Label="Other factions (modded and unrecognised)" />
     </SettingsCard>
 
@@ -306,6 +335,7 @@
         Cfg.GhostMode.GhostHearingArmyOfTwoPct = d.GhostHearingArmyOfTwoPct;
         Cfg.GhostMode.GhostHearingIsbPct = d.GhostHearingIsbPct;
         Cfg.GhostMode.GhostHearingBlackDivisionPct = d.GhostHearingBlackDivisionPct;
+        Cfg.GhostMode.GhostHearingRuafPct = d.GhostHearingRuafPct;
     }
 
     private void ResetLimiter()
@@ -323,6 +353,7 @@
         Cfg.GhostMode.GhostFightSounds = d.GhostFightSounds;
         Cfg.GhostMode.FullSleep = d.FullSleep;
         Cfg.GhostMode.MinAwakeBots = d.MinAwakeBots;
+        Cfg.GhostMode.MaxAwakeBots = d.MaxAwakeBots;
     }
 
     private void ResetTypes()
@@ -334,6 +365,8 @@
         Cfg.GhostMode.DormantCultists = d.DormantCultists;
         Cfg.GhostMode.DormantRaiders = d.DormantRaiders;
         Cfg.GhostMode.DormantBloodhounds = d.DormantBloodhounds;
+        Cfg.GhostMode.DormantBlackDivision = d.DormantBlackDivision;
+        Cfg.GhostMode.DormantRuaf = d.DormantRuaf;
         Cfg.GhostMode.DormantOthers = d.DormantOthers;
     }
 

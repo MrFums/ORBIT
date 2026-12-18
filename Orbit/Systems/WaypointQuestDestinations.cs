@@ -92,8 +92,37 @@ public partial class WaypointSystem
     private float _lateLootRescanAt = -1f;
     private int _lateLootScans, _lateContainersAdded, _lateLooseAdded;
 
+    // Off-mesh loot recheck: every 2 s, a slice of the loot that had no NavMesh (rooms whose floor comes with the door).
+    private const float OffMeshRecheckInterval = 2f;
+    private const int OffMeshRecheckBudget = 64;
+    private float _offMeshRecheckAt;
+    private bool _offMeshReported;
+    private int _offMeshAdded;
+    private readonly List<Waypoint> _offMeshFound = new();
+
+    private void UpdateOffMeshLoot()
+    {
+        if (_lateLootScans == 0 || _lateContainers.Count > 0 || _lateLooseItems.Count > 0) return;
+        if (!_offMeshReported)
+        {
+            _offMeshReported = true;
+            Log.Info($"Loot off the NavMesh: {_waypointGatherer.OffMeshCount} objects, rechecked every {OffMeshRecheckInterval:0} s (rooms that get a floor when their door opens)");
+        }
+        if (_waypointGatherer.OffMeshCount == 0 || Time.time < _offMeshRecheckAt) return;
+        _offMeshRecheckAt = Time.time + OffMeshRecheckInterval;
+        _offMeshFound.Clear();
+        _waypointGatherer.RetryOffMesh(OffMeshRecheckBudget, _offMeshFound);
+        foreach (var point in _offMeshFound)
+            if (AddRuntimeWaypoint(point))
+            {
+                _offMeshAdded++;
+                Log.Info($"LOOT ON MESH: {point.Category} {point.Name} at {point.Position} now has NavMesh, indexed ({_offMeshAdded} so far, {_waypointGatherer.OffMeshCount} still off)");
+            }
+    }
+
     private void UpdateLateLoot()
     {
+        UpdateOffMeshLoot();
         bool rescan = _lateLootRescanAt > 0f && Time.time >= _lateLootRescanAt;
         if (_lateLootScans == 0 && _lateSnapshotTaken || rescan)
         {

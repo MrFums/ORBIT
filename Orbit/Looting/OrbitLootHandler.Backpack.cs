@@ -74,19 +74,40 @@ public partial class OrbitLootHandler
         if (direct.Succeeded) return direct;
         if (Log.DebugEnabled)
             Log.Debug($"Backpack({Nick}): no direct pickup for {incoming.LocalizedName()}, {DescribeFreeSpace(ic)}");
-        var bagSlot = ic.Inventory.Equipment.GetSlot(EquipmentSlot.Backpack);
-        if (bagSlot?.ContainedItem?.TryCast<CompoundItem>() is not { } bag || incoming.CurrentAddress == null
-            || incoming.PinLockState != EItemPinLockState.Free || incoming.QuestItem || incoming.Owner?.Pointer == ic.Pointer
-            || !bag.Grids.Any(g => CouldFit(g, incoming))) return direct;
+        if (incoming.CurrentAddress == null || incoming.PinLockState != EItemPinLockState.Free
+            || incoming.QuestItem || incoming.Owner?.Pointer == ic.Pointer) return direct;
 
+        var equipment = ic.Inventory.Equipment;
+        var bagSlot = equipment.GetSlot(EquipmentSlot.Backpack);
+        var vestSlot = equipment.GetSlot(EquipmentSlot.TacticalVest);
+        var pocketsSlot = equipment.GetSlot(EquipmentSlot.Pockets);
+        var bag = bagSlot?.ContainedItem?.TryCast<CompoundItem>(); // SPT 5.0: `as` misses on interop wrappers
+        var vest = vestSlot?.ContainedItem?.TryCast<CompoundItem>();
+        var pockets = pocketsSlot?.ContainedItem?.TryCast<CompoundItem>();
+        // Score all compatible destinations together. A bot with no backpack can
+        // still trade ordinary cargo for a better find without touching its kit.
+        var candidates = new List<Grid>();
+        void Include(CompoundItem container)
+        {
+            if (container?.Grids == null) return;
+            foreach (var grid in container.Grids)
+                if (grid != null) candidates.Add(grid);
+        }
+        Include(bag);
+        int bagCount = candidates.Count;
+        Include(vest);
+        Include(pockets);
+        if (!candidates.Exists(g => CouldFit(g, incoming))) return direct;
         var source = incoming.CurrentAddress;
         var owner = incoming.Owner;
-        bool StillAvailable() => Orbit.Helpers.Same.Ref(bagSlot.ContainedItem, bag) && incoming.CurrentAddress != null
-            && source.Equals(incoming.CurrentAddress) && Orbit.Helpers.Same.Ref(incoming.Owner, owner)
-            && !PackNStrapCompat.IsProtected(incoming);
+        bool StillAvailable() => Orbit.Helpers.Same.Ref(bagSlot?.ContainedItem, bag)
+            && Orbit.Helpers.Same.Ref(vestSlot?.ContainedItem, vest)
+            && Orbit.Helpers.Same.Ref(pocketsSlot?.ContainedItem, pockets)
+            && incoming.CurrentAddress != null && source.Equals(incoming.CurrentAddress)
+            && Orbit.Helpers.Same.Ref(incoming.Owner, owner) && !PackNStrapCompat.IsProtected(incoming);
 
-        var carried = MagazineReserve.CarriedWeapons(ic.Inventory.Equipment);
-        var grids = bag.Grids;
+        var carried = MagazineReserve.CarriedWeapons(equipment);
+        var grids = candidates.ToArray();
         var items = new List<Item>();
         var entries = new List<BackpackLayout.Cargo>();
         for (int g = 0; g < grids.Length; g++)
@@ -98,12 +119,18 @@ public partial class OrbitLootHandler
                 if (!StillAvailable() || resident.CurrentAddress?.TryCast<GridItemAddress>() is not { } position || position.Grid != grid) return direct;
                 var pos = position.LocationInGrid;
                 var size = resident.CalculateRotatedSize(pos.r);
+                bool pack = g < bagCount;
+                // Keep hotkey items and essential supplies in place. Never move
+                // cargo between equipment slots during a packing operation.
+                bool movable = resident.PinLockState == EItemPinLockState.Free
+                    && (pack || (!MagazineReserve.IsEssentialPart(resident, carried) && resident.TryCast<CompoundItem>() == null));
                 items.Add(resident);
                 entries.Add(new BackpackLayout.Cargo {
                     Original = new BackpackLayout.Rect(g, pos.x, pos.y, size.X, size.Y, pos.r == ItemRotation.Vertical),
-                    Movable = resident.PinLockState == EItemPinLockState.Free,
-                    Allowed = grids.Select(dest => dest.CheckCompatibility(resident)).ToArray(),
-                    DropCost = CanDropWhole(resident, ic) ? CargoValue(resident, carried) : double.PositiveInfinity
+                    Movable = movable,
+                    Allowed = grids.Select(dest => Orbit.Helpers.Same.Ref(dest.ParentItem, grid.ParentItem)
+                        && dest.CheckCompatibility(resident)).ToArray(),
+                    DropCost = movable && CanDropWhole(resident, ic) ? CargoValue(resident, carried) : double.PositiveInfinity
                 });
             }
         }
@@ -127,8 +154,8 @@ public partial class OrbitLootHandler
         if (direct.Succeeded) return direct;
         // A full sort can move items outside the desired rectangle, including across grids.
         // Only submit it if EFT accepts the exact pickup in the sorted layout.
-        if ((best == null || best.Drops.Count > 0) &&
-            grids.Sum(g => g.GridWidth * g.GridHeight) - entries.Sum(e => e.Original.W * e.Original.H) >= shape.X * shape.Y)
+        if (bagCount > 0 && (best == null || best.Drops.Count > 0) &&
+            bag.Grids.Sum(g => g.GridWidth * g.GridHeight) - entries.Where(e => e.Original.Grid < bagCount).Sum(e => e.Original.W * e.Original.H) >= shape.X * shape.Y)
         {
             EnsureInventoryAvailable(ct);
             var sorted = ItemManipulator.Sort(bag, ic, false);

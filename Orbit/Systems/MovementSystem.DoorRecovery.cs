@@ -33,7 +33,18 @@ public partial class MovementSystem
         if (held && !heldBefore)
             Log.Debug($"DOOR RECOVERY: {agent} action=hold reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s");
         else if (!held && !expiredBefore && window.Expired)
-            Log.Info($"DOOR RECOVERY: {agent} action=timeout reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s recovery=resumed");
+        {
+            // SPT 5.0 [2026-12-17, Streets overnight raid]: a PMC closed a barrel mid-animation and its body stayed in
+            // DoorInteraction for ~8 min; it cannot walk in that state, so every escape and repath failed. At the
+            // timeout a body still in a door state is released the way the game cancels interactions.
+            var released = false;
+            if (state is EPlayerState.DoorInteraction or EPlayerState.BreachDoor)
+            {
+                try { agent.Player.MovementContext?.StopAnyInteractions(); released = true; }
+                catch (Exception e) { Log.Warning($"DOOR RECOVERY: {agent} StopAnyInteractions failed: {e.Message}"); }
+            }
+            Log.Info($"DOOR RECOVERY: {agent} action=timeout reason={reason} state={state} limit={DoorRecoveryWindow.MaximumSeconds:F1}s recovery={(released ? "interactions-stopped" : "resumed")}");
+        }
         else if (!held && heldBefore)
             Log.Debug($"DOOR RECOVERY: {agent} action=resume reason=interaction-ended state={state}");
         if (!held) return false;

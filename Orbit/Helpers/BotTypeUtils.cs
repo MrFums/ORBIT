@@ -30,9 +30,12 @@ public enum BotType
     // Goons (Knight + Big Pipe + Bird Eye) as a unit — all three brains go through the same inventory
     // pipeline, splitting across Boss + Follower in the F12 mask would be confusing.
     Goon = 256,
+    // SPT 5.0 (game 1.3.5): the game's own Black Division (blackDivision, pmcBotBlackDiv) and RUAF (vsRF, vsRFFight).
+    BlackDivision = 512,
+    Ruaf = 1024,
 
     None = 0,
-    All = Scav | Pmc | PlayerScav | Raider | Cultist | Boss | Follower | Bloodhound | Goon,
+    All = Scav | Pmc | PlayerScav | Raider | Cultist | Boss | Follower | Bloodhound | Goon | BlackDivision | Ruaf,
 }
 
 /// <summary>
@@ -48,7 +51,9 @@ public enum LootingFaction
     Pmc = 2,
     PlayerScav = 4,
     Goon = 256,
-    All = Scav | Pmc | PlayerScav | Goon,
+    BlackDivision = 512,
+    Ruaf = 1024,
+    All = Scav | Pmc | PlayerScav | Goon | BlackDivision | Ruaf,
 }
 
 /// <summary>
@@ -76,6 +81,8 @@ public static class BotTypeUtils
     public static bool HasFollower(this BotType botType) => (botType & BotType.Follower) != 0;
     public static bool HasBloodhound(this BotType botType) => (botType & BotType.Bloodhound) != 0;
     public static bool HasGoon(this BotType botType) => (botType & BotType.Goon) != 0;
+    public static bool HasBlackDivision(this BotType botType) => (botType & BotType.BlackDivision) != 0;
+    public static bool HasRuaf(this BotType botType) => (botType & BotType.Ruaf) != 0;
 
     // ── Restricted-enum dispatch ────────────────────────────────────
     // Same bit layout as BotType, so a plain cast forwards to the per-WildSpawnType resolver.
@@ -94,6 +101,12 @@ public static class BotTypeUtils
         // single faction).
         if (botType.IsGoon())
             return enabledTypes.HasGoon();
+
+        if (botType.IsBlackDivision())
+            return enabledTypes.HasBlackDivision();
+
+        if (botType.IsRuaf())
+            return enabledTypes.HasRuaf();
 
         if (IsBoss(botType))
             return enabledTypes.HasBoss();
@@ -160,6 +173,24 @@ public static class BotTypeUtils
     /// The Goons trio: Knight (boss) + Big Pipe + Bird Eye (followers). Treated as a unit by dispatcher rules
     /// — same roaming behaviour, same local-pin opt-in.
     /// </summary>
+    /// <summary>SPT 5.0: the game's own Black Division (base game since 1.3.5; stock spawns on Terminal, Icebreaker and
+    /// the Labs variant, spawn mods put them anywhere). Same grouping as SAIN: bossBullyBlackDiv is not Reshala but a
+    /// Black Division squad leader (BD callsigns and voices) with 2-4 followerBullyBlackDiv. Wedge is a boss of his own
+    /// and stays with the bosses.</summary>
+    public static bool IsBlackDivision(this WildSpawnType wildSpawnType)
+        => wildSpawnType is WildSpawnType.blackDivision
+            or WildSpawnType.pmcBotBlackDiv
+            or WildSpawnType.pmcBotBlackDivSeason
+            or WildSpawnType.bossBullyBlackDiv
+            or WildSpawnType.followerBullyBlackDiv;
+
+    /// <summary>SPT 5.0: the game's own RUAF soldiers. Their sniper (vsRFSniper) runs the sniper brain ORBIT never
+    /// joins, so it keeps its post like a scav sniper; it is listed here for its Ghost settings.</summary>
+    public static bool IsRuaf(this WildSpawnType wildSpawnType)
+        => wildSpawnType is WildSpawnType.vsRF
+            or WildSpawnType.vsRFFight
+            or WildSpawnType.vsRFSniper;
+
     public static bool IsGoon(this WildSpawnType wildSpawnType)
         => wildSpawnType is WildSpawnType.bossKnight
             or WildSpawnType.followerBigPipe

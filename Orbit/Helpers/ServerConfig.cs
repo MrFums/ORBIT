@@ -30,6 +30,8 @@ public static class ServerConfig
 
         [JsonInclude, JsonPropertyName("vanilla_scavs")] public bool VanillaScavs;
         [JsonInclude, JsonPropertyName("vanilla_goons")] public bool VanillaGoons;
+        [JsonInclude, JsonPropertyName("vanilla_black_division")] public bool VanillaBlackDivision;
+        [JsonInclude, JsonPropertyName("vanilla_ruaf")] public bool VanillaRuaf;
         [JsonInclude, JsonPropertyName("vanilla_cultists")] public bool VanillaCultists;
         [JsonInclude, JsonPropertyName("vanilla_raiders")] public bool VanillaRaiders = true;
         [JsonInclude, JsonPropertyName("vanilla_rogues")] public bool VanillaRogues = true;
@@ -37,6 +39,8 @@ public static class ServerConfig
 
         [JsonInclude, JsonPropertyName("scav_area_roaming_pct")] public int ScavAreaRoamingPct = 20;
         [JsonInclude, JsonPropertyName("goon_area_roaming_pct")] public int GoonAreaRoamingPct = 100;
+        [JsonInclude, JsonPropertyName("black_division_area_roaming_pct")] public int BlackDivisionAreaRoamingPct = 100;
+        [JsonInclude, JsonPropertyName("ruaf_area_roaming_pct")] public int RuafAreaRoamingPct = 100;
         [JsonInclude, JsonPropertyName("bloodhound_area_roaming_pct")] public int BloodhoundAreaRoamingPct = 100;
     }
 
@@ -52,6 +56,8 @@ public static class ServerConfig
         [JsonInclude, JsonPropertyName("loot_scav")] public bool LootScav = true;
         [JsonInclude, JsonPropertyName("loot_player_scav")] public bool LootPlayerScav = true;
         [JsonInclude, JsonPropertyName("loot_goons")] public bool LootGoons;
+        [JsonInclude, JsonPropertyName("loot_black_division")] public bool LootBlackDivision;
+        [JsonInclude, JsonPropertyName("loot_ruaf")] public bool LootRuaf;
 
         [JsonInclude, JsonPropertyName("detect_distance")] public float DetectDistance = 80f;
         [JsonInclude, JsonPropertyName("corpse_requires_sight_or_squad_kill")] public bool CorpseRequiresSightOrSquadKill = true;
@@ -70,7 +76,9 @@ public static class ServerConfig
             (LootPmc ? LootingFaction.Pmc : LootingFaction.None)
             | (LootScav ? LootingFaction.Scav : LootingFaction.None)
             | (LootPlayerScav ? LootingFaction.PlayerScav : LootingFaction.None)
-            | (LootGoons ? LootingFaction.Goon : LootingFaction.None);
+            | (LootGoons ? LootingFaction.Goon : LootingFaction.None)
+            | (LootBlackDivision ? LootingFaction.BlackDivision : LootingFaction.None)
+            | (LootRuaf ? LootingFaction.Ruaf : LootingFaction.None);
 
         [JsonIgnore] public ExtractFaction ExtractAllowedFor =>
             (ExtractPmc ? ExtractFaction.Pmc : ExtractFaction.None)
@@ -162,6 +170,7 @@ public static class ServerConfig
         [JsonInclude, JsonPropertyName("ghost_hearing_player_scav_pct")] public int GhostHearingPlayerScavPct = 20;
         [JsonInclude, JsonPropertyName("ghost_hearing_scav_pct")] public int GhostHearingScavPct = 30;
         [JsonInclude, JsonPropertyName("ghost_hearing_goons_pct")] public int GhostHearingGoonsPct = 75;
+        [JsonInclude, JsonPropertyName("ghost_hearing_ruaf_pct")] public int GhostHearingRuafPct = 50;
         [JsonInclude, JsonPropertyName("ghost_hearing_bosses_pct")] public int GhostHearingBossesPct = 30;
         [JsonInclude, JsonPropertyName("ghost_hearing_cultists_pct")] public int GhostHearingCultistsPct = 0;
         [JsonInclude, JsonPropertyName("ghost_hearing_raiders_pct")] public int GhostHearingRaidersPct = 50;
@@ -177,6 +186,8 @@ public static class ServerConfig
 
         [JsonInclude, JsonPropertyName("dormant_scavs")] public bool DormantScavs = true;
         [JsonInclude, JsonPropertyName("dormant_goons")] public bool DormantGoons = true;
+        [JsonInclude, JsonPropertyName("dormant_black_division")] public bool DormantBlackDivision = true;
+        [JsonInclude, JsonPropertyName("dormant_ruaf")] public bool DormantRuaf = true;
         [JsonInclude, JsonPropertyName("dormant_bosses")] public bool DormantBosses = true;
         [JsonInclude, JsonPropertyName("dormant_cultists")] public bool DormantCultists = true;
         [JsonInclude, JsonPropertyName("dormant_raiders")] public bool DormantRaiders = true;
@@ -184,6 +195,7 @@ public static class ServerConfig
         [JsonInclude, JsonPropertyName("dormant_others")] public bool DormantOthers = true;
         [JsonInclude, JsonPropertyName("full_sleep")] public bool FullSleep = true;
         [JsonInclude, JsonPropertyName("min_awake_bots")] public int MinAwakeBots = 6;
+        [JsonInclude, JsonPropertyName("max_awake_bots")] public int MaxAwakeBots = 0;
         [JsonInclude, JsonPropertyName("sleep_distance")] public float SleepDistance = 250f;
         [JsonInclude, JsonPropertyName("wake_distance")] public float WakeDistance = 200f;
         [JsonInclude, JsonPropertyName("hostile_wake_distance")] public float HostileWakeDistance = 75f;

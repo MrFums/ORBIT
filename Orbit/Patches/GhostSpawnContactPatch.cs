@@ -47,6 +47,32 @@ public class GhostSpawnContactPatch : ModulePatch
     [PatchPrefix]
     public static bool Prefix(EnemyInfo value)
         => value == null || OrbitSingleton<OrbitManager>.Instance?.DormancySystem.DeferSpawnContact(value) != true;
+
+    // SPT 5.0 [2026-12-17, diagnostics only]: the game's own setter (or a goal-change handler such as
+    // BirdEyeHoldLayer.OnGoalEnemyChanged) threw an NRE on Shoreline and Woods, both with the Goons in the raid.
+    // Name the bot once per bot; the exception passes on unchanged.
+    private static readonly System.Collections.Generic.HashSet<string> _reported = new();
+
+    [PatchFinalizer]
+    public static System.Exception Finalizer(BotMemory __instance, EnemyInfo value, System.Exception __exception)
+    {
+        if (__exception == null) return null;
+        try
+        {
+            var owner = __instance?._owner;
+            var id = owner?.Profile?.Id ?? "?";
+            if (_reported.Add(id))
+            {
+                var agent = owner == null ? null : OrbitSingleton<BotRoster>.Instance?.GetAgent(owner);
+                Log.Warning($"GOAL ENEMY SETTER THREW: bot={owner?.Profile?.Info?.Nickname} role={owner?.Profile?.Info?.Settings?.Role} "
+                    + $"dead={owner?.IsDead} agent={(agent == null ? "none" : agent.ToString())} dormant={agent?.IsDormant} "
+                    + $"layer={owner?.Brain?.BaseBrain?.CurLayerInfo?.Name()} enemy={value?.Person?.Profile?.Info?.Nickname} "
+                    + $"enemyRole={value?.Person?.Profile?.Info?.Settings?.Role} error={__exception.GetType().Name}");
+            }
+        }
+        catch { }
+        return __exception;
+    }
 }
 
 // Also cover direct visibility writes before SetVisible marks the contact seen and

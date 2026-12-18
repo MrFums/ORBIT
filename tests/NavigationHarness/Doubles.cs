@@ -160,7 +160,7 @@ namespace EFT.Interactive
     public class Corpse : InteractableObject { }
     public class LootItem : InteractableObject { }
     public enum EDoorState { Locked, Shut, Interacting, Open }
-    public partial class Door : MonoBehaviour { public EDoorState DoorState; }
+    public partial class Door : MonoBehaviour { public string KeyId; public EDoorState DoorState; }
     public class Minefield : MonoBehaviour { }
     public class SniperFiringZone : MonoBehaviour { }
     public enum EExfiltrationStatus { UncompleteRequirements,RegularMode,Countdown,NotPresent,Hidden,AwaitsManualActivation }
@@ -237,13 +237,17 @@ namespace Orbit.Entities
     public class AreaSweepJob { public int Count; public bool IsCompleted = true; public Unity.Jobs.JobHandle Handle; public Unity.Collections.NativeArray<RaycastCommand> Commands; public Unity.Collections.NativeArray<RaycastHit> Hits; public bool[] Hit = new bool[32]; public Vector3[] Directions = new Vector3[32]; }
     public enum LookType { Position, Direction }
     public class Look { public Vector3? Target; public LookType Type; }
+    public class CareState { public readonly SurgeryState Surgery = new(); }
+    public class SurgeryState { public bool Requested { get; set; } }
     public partial class Agent : Entity
     {
+        public readonly CareState PatrolCare = new();
         #if !EXTRACTION_HARNESS
         public QuestPort QuestArrival=new();
 #endif
         public Agent() : base(1,new float[4]) { }
         public bool IsActive=true,IsDormant,SoloExtractRequested;
+        public float PostCombatHoldUntil;
         public string SoloExtractReason;public Waypoint SoloExtractTarget;
         public Objective Objective = new(); public Movement Movement = new(); public Squad Squad = new();
         public Guard Guard = new(); public Look Look = new(); public Player Player = new(); public Bot Bot = new();

@@ -27,7 +27,10 @@ public static class ItemPriceLookup
         if (HandbookPriceCache.Loaded && !HandbookPriceCache.TryGet(id, out _)) return Prices[id] = 0f;
         if (handbook != null)
         {
-            try { return Prices[id] = (float)handbook.GetBasePrice(id); }
+            try
+            {
+                if (handbook.StructuredItems[id]?.Data is { } data) return Prices[id] = (float)data.Price;
+            }
             catch { /* fall through to the cache */ }
         }
         if (HandbookPriceCache.TryGet(id, out var price)) return Prices[id] = price;

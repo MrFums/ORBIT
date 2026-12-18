@@ -843,7 +843,7 @@ Checks: `tests/PreparedExtractionHarness` gets two Labs cases (fallback with no 
 3100 checks pass. That harness and `ExfilEligibilityHarness` are outside the suite runner and needed stale stand-ins
 fixed; on this server run them with `SPT_ROOT=<4.1 install>` for Newtonsoft. Suite: 28 cases pass. Not yet raid-proven.
 
-Blackout (same day): once per Labs raid, with chance `MultiStep.LabsBlackoutChance` (default 0.15, range 0-1), the
+Blackout (same day): once per Labs raid, with chance `MultiStep.LabsBlackoutChance` (default 0.2 since 2026-12-16 (was 0.15), range 0-1), the
 catalog also offers `labs-lights`, a non-extraction operation whose one step presses the lights switch. A squad takes it
 like any other multi-step objective (weight `labs-lights`, default 1). ORBIT's Fika door bridge replays the switch press on
 clients, so their lights go out too. Log: `MULTISTEP: Labs blackout offered this raid`. Settings checks (default, old presets, range)
@@ -892,3 +892,156 @@ and two README lines now say which ORBIT they mean. New guard `tests/version-tex
 - a tracked .md/.razor/.cs file outside the legacy and history docs names another ORBIT version ("ORBIT 3.0",
   "New in 2.0", "since 2.1", "bridge 1.3.0") on a line that doesn't say legacy, SPT 4.0/4.1 or Chazut.
 For a version bump, change all the sites, put the new update note first and copy it to the CHANGELOG.
+
+## Ghost Mode: freecam counts as a viewer, spectator wake fixed (2026-12-16)
+
+- **Freecam viewer.** A living player watching through a detached camera (Fika freecam) more than 30 m from their body
+  now counts as a viewer: bots near the camera wake like bots near a player. Before, the maintainer watched a Customs
+  raid from freecam with their body 250-370 m away and every bot in view was a ghost: lowered weapons, doors opened
+  with no animation ("ghost opened door"), squads stopping short of rooms, a PMC squad and a scav ignoring each other
+  in plain sight until hostile-wake range (75 m). Only on a machine that renders the raid; a Fika headless host doesn't
+  know a client's camera (a relay would be needed). Log: `GHOST VIEWER: camera is ...m from the player's body`.
+- **Spectator wake fixed.** `GhostSpectatorPlayers` read Fika's network manager through `Comfort.Common.Singleton<IFikaNetworkManager>`,
+  whose type initializer throws on IL2CPP for a mod type, so every 5.0 raid logged `GHOST SPECTATOR: player state
+  unavailable` and the "wake everyone once no human is alive" rule never ran. It now reads `FikaGlobals.NetworkManager`.
+
+## Ghost Mode: test viewer hook for headless self-tests (2026-12-16)
+
+- `DormancySystem.TestViewers` (public static `List<Vector3>`, null by default) adds extra viewer points to every
+  scan. Only the dev plugin RaidTest sets it, by reflection; ORBIT itself never does.
+- Reason: a headless test raid has no human, so ORBIT ghosted every bot, and self-tests never exercised awake
+  behaviour (sight, hostility, stuck or spinning bots).
+
+## Loot in rooms that get their floor later (2026-12-16)
+
+- **Bug:** ORBIT indexed loot only if NavMesh lay within 2 m of it at index time. Dorms 314 (and every Pathing Fixes room
+  floor) has no NavMesh until its door unlocks, so its items were never indexed. In the test, a marked rush reached 314 and
+  logged `collection finished ... remaining=0` while Satellite showed 9 loose items there all raid.
+- **Fix:** loot that fails the NavMesh check goes on an off-mesh list instead of being dropped. That list is rechecked 64
+  objects every 2 s, and an object that now has NavMesh (a room floor added, a door carved) is indexed. Logs:
+  `Loot off the NavMesh: N objects ...` once per raid, and `LOOT ON MESH: ...` per object indexed.
+- Test setup (temporary): every archetype's rush chance 1.0 with marked weight only,
+  plus RaidTest's new `pin x y z` line in `RaidTest.viewer.txt`.
+
+## Snap turns, and rush wording (2026-12-16)
+
+- **Snap turns found.** A Satellite scan counted fast turns (120 deg or more within 0.6 s by a standing bot): 24 in a 22 min
+  Customs raid and 9 in Reserve, in ORBIT's layer. Two causes:
+  - `LookSystem` faced a standing bot along an old path at 540 deg/s, for example after healing in the middle of
+    looting. It now faces along the path only while the bot walks (over 0.3 m/s); standing, the bot keeps the facing
+    its action gave it.
+  - On waking from Ghost Mode, the steering kept a stale facing and the first turn went the long way round (a 353 deg
+    spin in 0.6 s to reach a heading 7 deg away). `GhostWakePose.SyncSteering` now points the steering at the body's
+    visible facing at once, right after `PostActivate` on both wake paths.
+- **Rush wording.** `RUSH ROOM ... collection finished` now logs `looted=N left=M`, adding "(bags full or out of reach)"
+  when items remain. A room where the squad looted anything counts as visited. Only a room where nothing could be
+  looted is skipped ("room loot out of reach"); before, that case logged "failed: room loot remaining: capacity or access".
+- Harness stand-ins: `GhostWakePose.SyncSteering` (GhostEncounterHarness); `BotOwner.Steering`, `Vector3.forward` and
+  `Quaternion * Vector3` (GroundPlacementHarness).
+
+## Spinning while looting floor items (2026-12-16)
+
+Reserve raid 20261216-153404: scav spun 736 degrees in 3 s, standing, in the ORBIT layer with no enemy, while it
+looted two sport bags lying on the floor of an HQ basement room. Both loot paths called EFT `LookToPoint` on the
+bag. EFT keeps tracking that point from the weapon root, which is ahead of the body; a bag at the bot's feet sits
+beside or behind the pivot, so the aim flips every frame. New `Looting/LootLook.cs`: loot 1.2 m or further away is
+still tracked; closer loot gets one fixed `LookToDirection` from head height (the bot still looks down at it); loot
+straight underfoot keeps the current facing. Used by `LootContainerAction` and `OrbitLootHandler`.
+LootLifecycleHarness: 3 new checks.
+
+## Hold still after SAIN hands a bot back (2026-12-16)
+
+With COMET loaded ORBIT takes a bot back the moment SAIN's combat layer lets go (no 15 s wait, upstream "resume
+promptly with COMET"). SAIN often lets go for under a second and takes the bot back (5 of 37 hand-backs over six
+test raids came back to SAIN within 5 s), and ORBIT had already picked a task, a path and a facing in between. Now a
+bot that comes to ORBIT within 1 s of leaving SAIN's combat layer is held for 5 s (`Agent.PostCombatHoldUntil`): no
+task is picked (`TaskManager.PickTasks`), and `LookSystem` leaves the facing SAIN set. SAIN keeps its higher priority
+throughout. Logged at debug level as `post-combat hold 5s`. Harness Agent stand-ins gained the field.
+
+## Long routes that Unity gives up on (2026-12-16)
+
+Unity's `NavMesh.CalculatePath` has a fixed search budget. On a long, winding route (Reserve's D-2 bunker level from
+the surface) the forward search runs out and returns `PathPartial`, ending straight above the goal, although the
+route exists: the reverse search and every shorter leg come back complete. ORBIT treated that as "unreachable", so no
+bot ever went to D-2 loot or the D-2 exit.
+
+New `Navigation/PathStitch.cs`: when a forward path is partial and ends more than 1 m from the target, it asks for the
+reverse route, picks 1-3 stepping stones from its corners and checks every forward leg. Only a chain of complete
+forward legs is used, so one-way drops are never walked backwards; anything else keeps the partial verdict. Budget: at
+most 10 extra queries, only for partial paths (a truly blocked target costs one). Used by the path executor (movement)
+and both reachability checks in `WaypointSystem`. Test: `tests/PathStitchHarness` (16 checks).
+
+## Merged upstream ORBIT 3.6.0 (2026-12-17)
+
+Chazut's 53 commits since the port's base (48781a8, 2026-12-02) up to f16bee9 (3.6.0, 2026-12-16), merged into the
+5.0 code. Where both sides fixed the same thing, the 5.0 fix wins (user's call: ours are built for SPT 5).
+
+- In: patrol first aid and field surgery (PatrolSurgery, PatrolSurgeryAction), Ghost Mode's optional awake bot limit
+  (`max_awake_bots`, default 0 = off, with its web page slider), occasional keyed PMC extractions on Factory
+  (KeyedExfilAccess replaces WoodsBunkerAccess), the parked-BTR proximity fix (ParkedBtrPatch), corpse-remainder
+  checks for squadmates, marked-room progress, escort/loot-route recovery and the stair and landing fixes.
+- Kept ours over his: version stays 1.0.0; the server GUID commit (f16bee9's "match the Forge listing") is left out,
+  the 5.0 build keeps its own; our SAIN-optional layer priority, LootPatrolBypassPatch, the retired Boar danger
+  patch (inherited on 1.3.5), our idle-rescue "already reaches a far waypoint" check and RushPlan's leg-stall and
+  "looted rooms count as visits" rules stay, with his additions merged around them.
+- 5.0 port of his new code: ParkedBtrPatch on SPTushonka's ModulePatch with a GameTable (no ConditionalWeakTable on
+  game keys); `TryCast` for item, collider and layer type checks in the new corpse-remainder, backpack, terrain and
+  layer-selection code; `Same.Ref` for owner checks; the inspected-items dictionary keyed by native object;
+  `TryApplyToCurrentPart` keeps its explicit Il2CppSystem.Nullable. His SAIN handoff API (`GetPatrolHandoffCapabilities`)
+  is not in 5.0 SAIN, so TacticalHandoff falls back to "COMET installed": same behaviour as before.
+- Not taken: his test suite (~500 files, built for 4.1); the 5.0 harnesses stay.
+- One case where his fix replaces ours: our 2026-12-07 doorway-seam ledge fix (a 0.2 m sphere cast that called any
+  floor within a step "no ledge") is retired. His HasLandingSeamSupport / HasSupportedSill check the floor beyond the
+  joint; the sphere took a step's own near edge as floor and hid a real drop past it (his Streets planter test failed
+  with ours in). A new harness case reproduces our Customs threshold (thin ray through a 4 cm seam, level floor both
+  sides): his code passes it. Harness merge: his harness updates since 48ec7ed merged into our 24 suite harnesses.
+
+### Raid fixes after the 3.6.0 merge (2026-12-17 overnight)
+
+- **Bug (Customs raid, 01:55):** every corpse remainder review failed with "The type initializer for
+  'Comfort.Common.Singleton`1' threw an exception". Upstream's new `OrbitLootHandler.Remainder.cs` and
+  `PatrolSurgery.cs` read `Singleton<BotRoster>` / `Singleton<OrbitManager>`: the game's IL2CPP `Singleton<T>` cannot
+  hold a managed type (see `Helpers/OrbitSingleton.cs`). Both now use `OrbitSingleton<T>`, like the rest of the port.
+  The harness doubles define `Singleton<T>` as a plain class, so the suite could not catch it; any future upstream
+  merge must grep `Singleton<` for ORBIT types.
+- **Bug, caused by my merge (Woods raid, 03:34):** retiring our 2026-12-07 sphere seam test (above) also removed what
+  kept rough rock slopes from counting as ledges. Rock collider facets are steeper than the character controller
+  allows on ground the navmesh walks, so short drops there became `unsafe-drop`: Woods went from 0 to 28 refusals a
+  raid (4 earlier raids: 0), Reserve 0 to 8, and a PMC squad stood ~2 min on a slope at (272, 24, -455) re-planning
+  its exfil. Fix: `BotGroundPlacement.IsLedgeAt` accepts a drop of up to 1 m when the navmesh itself lies on the floor
+  the ray found (`NavMeshLiesOn`: nearest navmesh within 0.5 m across and a step in height of that floor). At a sill
+  or planter edge the nearest navmesh is the top behind the drop, so upstream's Streets planter cases stay ledges (the
+  sphere version failed three of them). Harness: `StairLandingTests` "Woods rock slope" (fails without the fix) and
+  a control. Raid (Woods 04:12, 15 min): unsafe-drop 28 -> 6 (one bot, six different spots), refused routes
+  12 -> 1, no stuck probes, no hard-stuck bots. Reserve still to check.
+- **Upstream `PatrolSurgery` used `NavMesh.Raycast`** directly; the port uses `NavMeshCompat.Raycast` everywhere (the
+  icall was unresolved on 2026-11-29; the 12-06 missing list no longer names it, so IcallReach can't flag it). Switched.
+- **LEDGE GATE warning now says why (diagnostics only, 2026-12-17).** Lighthouse showed 8 ledge refusals (0 in four earlier Lighthouse raids), mostly in the swamp at about -0.3 m. The warning now ends with `drop= floor=<collider> y= ny= navY=` so the cause (water surface vs swamp bed, real drop) can be read from the log. No behaviour change. The GroundPlacementHarness `RaycastHit`/`Collider` doubles gained `collider`/`name`.
+- **Main approach: a failed leg is retried, not counted as reached (2026-12-17, Lighthouse).** `MainObjectiveApproach` treated a leader objective that ended `Failed` far from its leg like a reached leg, then searched again and got the same leg. On Lighthouse a PMC squad's LootValue main led through the water-station concrete fence (stock navmesh passes it, the collider blocks): the same leg was issued 6 times in ~75 s with the bots pinned at the fence. Now a `Failed` leader more than 2 m from the leg goes through the existing `Retry` (three failures defer that main for 60 s, the squad picks another), like "route stopped advancing". Pre-existing logic (same before the 3.6.0 merge). VerticalOperationHarness, the only harness that covers this file, no longer builds (stale doubles since the merge: NavMeshCompat, PadlockBridge, Door.KeyId...), so this is raid-tested only.
+- **Pinned bots get their rescue (2026-12-17, Ground Zero).** A PMC stood 4+ min at a stair top on Ground Zero (123.8, 32.8, 261.9): the ledge gate refused the only step out ("no-floor"), every route was refused, and AVOID PINNED armed the idle-island rescue ~25 times, but the rescue never ran. Each refusal cleared the objective, and the rescue resets itself when the objective is missing unless the squad has 3 dispatch failures (its dispatches kept succeeding). A recent pin (`Stuck.AvoidPinnedAt`, 20 s) at the same spot (within 3 m of the anchor) now keeps the intent through a missing objective. The rescue's own landing checks (hidden from humans, supported floor, routes clear of avoided places) are unchanged. The same stair top refused 23 routes on 12-15, so the ledge "no-floor" there is older; the LEDGE GATE detail added today will show what the floor ray misses.
+- **Door recovery frees a body stuck in a door state (2026-12-17, Streets).** A PMC closed a blue barrel while it was still `Interacting`; its body stayed in `EPlayerState.DoorInteraction` for ~8 min (it cannot walk in that state). Every STUCK ESCAPE moved it 1.4 m and it stopped again, and the idle rescue skipped it as "not stranded". The door-recovery window timed out after 6 s and only logged `recovery=resumed`. Now, at that timeout, a body still in `DoorInteraction`/`BreachDoor` gets `MovementContext.StopAnyInteractions()` (the game's own cancel) and the log says `recovery=interactions-stopped`. Closing mid-animation happens 20-70 times per raid without harm, so the close itself is left alone. DoorRecoveryHarness was already stale (OpenDoor, XzDistance, DoorInteractionCollisionEndPatch...); its MovementContext double gained `StopAnyInteractions`. Raid-tested only.
+- **Diagnostics:** `GOAL ENEMY SETTER THREW` warning (finalizer on the GoalEnemy setter patch, once per bot) names the bot, role, layer and enemy when the game's setter throws (seen on Shoreline and Woods with the Goons).
+- **Ledge gate counts LevelBorder floors (2026-12-17, Ground Zero stair top).** BSG filled the top of a stair at (124, 33, 262) with a LevelBorder box (`blocker_01`) whose top is the floor. A walk test with BSG's own GoToPoint went up and down there in 3-5 s, but the ledge ray uses `MovementContext.GroundMask`, which leaves LevelBorder out, so ORBIT saw "no-floor" (17 refusals in one raid, a PMC boxed in 4+ min). The ray mask now adds LevelBorder when the body's layer collides with it (`Physics.GetIgnoreLayerCollision`). Harness: two cases (floor counted / control with the layer ignored), PASS 521; the main case fails without the fix. Raid-proven 12:54 Sandbox: stair-top refusals 17/6/3 -> 0, two awake bots walked the stair (32.8 <-> 31.3 m), 0 pinned, 0 stood-still.
+- **Narrow open doorways: walk through the middle (2026-12-17, Customs gas station).** At `door_custom_AZS_old_00003` the clear gap between the open leaf/hinge and the gate post is 0.98 m and a body capsule fits only in about the middle 0.25 m, while the navmesh corners through it sat 0.15 m off that, on the hinge side; bots walked into the leaf and stalled at (285.8, -172) several times a raid. New `DoorwayCentring` (applied in `AssignPath`): when a new awake path crosses the doorway segment (Open1-Open2) of an Open door, the clear run along that segment is measured once per door state with r 0.3 capsules (HighPoly, LowPoly, DoorLowPoly and Interactive layers; at the line and 0.45 m either side), and unless the crossing is already 0.35 m inside it, the path gets an approach point 0.8 m in front, the middle of the clear run, and an exit point 0.8 m behind (each snapped to the navmesh). These corners are held: the follower must reach them and skips the "within 1 m and navmesh line clear" shortcut (`Movement.HeldCorners`). Logs `DOORWAY CENTRE` (once per door) and `DOORWAY CENTRE ROUTE` (first 3 per door).
+  Raid-proven 2026-12-17 21:07 (Customs 20 min, test headless, ORBIT c07ea8e4): the AZS door measured `run=[0.35,0.65]`, three routes were centred, and one scav walked through it four times at full speed (513, 612, 854, 1030 s) with no stall, door skip or stuck probe there. Most other 1.0-1.08 m doors log "no clear run, path left alone" (no change to their paths).
+
+## Web UI clean-up for SPT 5.0 (2026-12-17)
+
+- **Faction-mod settings hidden.** None of the faction mods ORBIT supports on 4.1 (UNTAR, RUAF, Black Division, ISB,
+  Combine Soldiers, Rogues vs Raiders, Rook and Tombstone) is out for SPT 5.0. `OrbitConfigPage.ShowFactionMods`
+  (const false) hides the Factions page's takeover card and the Ghost Mode hearing sliders for UNTAR/RUAF hunters,
+  Raiders vs Rogues, Rook and Tombstone and ISB. The settings stay in the config and presets, and the client still
+  detects those mods by GUID: set the const true when one is ported. No behaviour change.
+- **Black Division and RUAF are base-game bot types (user's call, 2026-12-17).** Roles: blackDivision, pmcBotBlackDiv,
+  pmcBotBlackDivSeason (`IsBlackDivision`), vsRF, vsRFFight, vsRFSniper (`IsRuaf`). Stock spawns are Terminal (disabled in
+  SPT 5.0), Icebreaker (ORBIT off) and `laboratory_dark`, but spawn mods put them anywhere, so they get the goon-level
+  option set: `vanilla_black_division` / `vanilla_ruaf` (default OFF: ORBIT drives them), `*_area_roaming_pct` (100),
+  `loot_black_division` / `loot_ruaf` (OFF, like goons), `dormant_*` (ON), Ghost hearing (`ghost_hearing_black_division_pct`
+  75, new `ghost_hearing_ruaf_pct` 50; both now use the vanilla hearing ranges). ORBIT joins their brains (`BlackDiv`,
+  `PmcBotBlackDiv`, `PmcBotBlackDivSeason`, `VSRF`; names from the game's `ShortName()`, proven 2026-12-06) only when
+  their Vanilla switch is OFF, and strips native LootPatrol there like on its other brains. vsRFSniper's `VSRFSnipe`
+  brain is never joined (keeps its post, like scav snipers). Grouped like SAIN: bossBullyBlackDiv is not Reshala but a
+  BD squad leader (BD callsigns and voices) with followerBullyBlackDiv, so both are Black Division (brains
+  `BossBullyBlackDiv`, `FollowerBullyBlackDiv`); Wedge (bossWedge, bossWedgeLab, followerWedgeLab) stays with the bosses (vanilla). New `BotType`/`LootingFaction` flags BlackDivision = 512, Ruaf = 1024.
+- Home page: SAIN wording says SAIN is optional. Updates page 1.0.0 note synced with CHANGELOG.md.
+  Raid-proven 2026-12-18 00:00 (Customs 10 min, test headless, RaidTest forced spawns): ORBIT registered on all 3 blackDivision, 3 pmcBotBlackDiv and 3 vsRF (`excluded=False`). Black Division ran ORBIT the whole raid (1.4-1.6 km each, longest stand 49 s, SAIN took their fights); the RUAF walked ~600 m each until Black Division killed them in a ghost skirmish (hostile to each other, as they should be). vsRFFight can't spawn on SPT 5.0 (no server bot file, ISSUES-LOG 51).

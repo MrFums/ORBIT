@@ -90,6 +90,14 @@ public partial class MovementSystem
                 continue;
             }
 
+            if (!agent.IsDormant && agent.PatrolCare.Surgery.Holding)
+            {
+                ObserveRescueProgress(agent, paused: true);
+                agent.Stuck.Recovery.Suspend();
+                agent.Stuck.TravelProgress.Reset();
+                StopAwakeInput(agent, "patrol-surgery");
+                continue;
+            }
             if (!agent.IsDormant) WatchJump(agent);
             else agent.Movement.JumpWatch.LastTime = -1f;
 
@@ -341,20 +349,46 @@ public partial class MovementSystem
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RetryShortPath(Agent agent, Vector3 end)
+    {
+        var movement = agent.Movement;
+        if (!movement.Failures.SameTruncatedEnd(end, movement.Target))
+        {
+            MoveRetry(agent, movement.Target);
+            return;
+        }
+        Log.Debug($"{agent} truncated path repeated: end={end} target={movement.Target} ghost={agent.IsDormant}");
+        FailStalledRoute(agent);
+    }
+
+    private static void FailStalledRoute(Agent agent)
+    {
+        var position = agent.Position;
+        var failures = agent.Movement.Failures;
+        failures.FailedRoute(position);
+        ResetPath(agent, MovementStatus.Failed);
+        if (!failures.RepeatedFailures(position)) return;
+        // A fresh objective can reset the ordinary idle timer every few frames.
+        // Keep the existing safe, paced search across those objective changes.
+        var stuck = agent.Stuck;
+        stuck.IdleRescueAnchor = position;
+        stuck.IdleRescueSince = Time.time - IdleRescueThresholdSeconds;
+        stuck.IdleRescueLastObservedAt = Time.time;
+        stuck.IdleRescueIntent = true;
+    }
+
     private void MoveRetry(Agent agent, Vector3 destination)
     {
         // Replanning is still travel. Stopped made GotoObjectiveAction fail the
         // objective while its asynchronous replacement path was still queued.
-        ResetPath(agent, MovementStatus.Moving);
-
         if (agent.Movement.Retry >= RetryLimit)
         {
             Log.Debug($"{agent} movement failed due to exhausting the retry limits");
-            agent.Movement.Failures.FailedRoute(agent.Position);
-            agent.Movement.Status = MovementStatus.Failed;
+            FailStalledRoute(agent);
             return;
         }
 
+        ResetPath(agent, MovementStatus.Moving);
         ScheduleMoveJob(agent, destination);
         agent.Movement.Retry++;
         Log.Debug($"MOVEMENT RETRY: {agent} action=queued retry={agent.Movement.Retry} revision={agent.Movement.PathRevision} target={destination} status={agent.Movement.Status}");
@@ -441,7 +475,7 @@ public partial class MovementSystem
             return;
         }
 
-        AssignPath(agent.Movement, job);
+        AssignPath(agent.Movement, job, agent);
 
         // A dormant bot's BotMover sleeps with the GameObject — leave it alone, the wake resync restores
         // the Stop+Pause state before the mover runs again.
@@ -560,18 +594,27 @@ public partial class MovementSystem
 
         if (dist <= step)
         {
-            // Final corner reached — same truncated-path retry rule as the live walker.
-            transform.position = corner;
             if ((movement.Target - corner).sqrMagnitude > TargetEpsSqr)
             {
-                MoveRetry(agent, movement.Target);
+                RetryShortPath(agent, corner);
                 return;
             }
+            transform.position = corner;
             Log.Debug($"{agent} ghost movement destination reached");
             ResetPath(agent);
             return;
         }
 
+        // Do not pile the whole sleeping squad onto one disconnected boundary.
+        // Ordinary arrivals, including shared objectives, keep their original radius.
+        if (dist < 2f && movement.CurrentCorner + 1 == movement.Path.Length &&
+            (movement.Target - corner).sqrMagnitude > TargetEpsSqr && agent.Squad != null)
+            foreach (var mate in agent.Squad.Members)
+                if (mate != agent && mate.IsDormant && (mate.Position - corner).sqrMagnitude < 1f)
+                {
+                    RetryShortPath(agent,corner);
+                    return;
+                }
         var next = pos + toCorner * (step / dist);
         var grounded = Orbit.Navigation.GhostPathHeight.Project(next, Time.time, Time.frameCount, ref movement.NextGhostHeightCheck);
         if (Mathf.Abs(grounded.y - next.y) >= .3f && Time.time >= movement.NextGhostHeightLog)
@@ -872,7 +915,7 @@ public partial class MovementSystem
             {
                 cornerReached = true;
             }
-            else if (moveVectorSqrMag < 1f)
+            else if (moveVectorSqrMag < 1f && !movement.IsHeldCorner(movement.CurrentCorner))
             {
                 var nextCorner = movement.Path[nextCornerIndex];
                 if (!NavMeshCompat.Raycast(agent.Position, nextCorner, out _, NavMesh.AllAreas))
@@ -890,14 +933,20 @@ public partial class MovementSystem
             // Last corner reached: maybe the path doesn't go all the way to the target (navmesh truncation,
             // dynamic geometry). Retry if we're still too far from the actual destination.
             var objective = agent.Objective;
-            bool preciseArrival = objective?.Status == ObjectiveStatus.Moving
+            bool preciseArrival = agent.PatrolCare.Surgery.Requested || objective?.Status == ObjectiveStatus.Moving
                 && (objective.Location?.Category == WaypointCategory.Corpse || objective.WallApproach?.Stand != null);
+            // The broad stop radius can end a loot trip a few steps below a landing. Keep walking
+            // to the final path corner until level with it. Leave horizontal reach and sight to the loot action.
+            if (objective?.Status == ObjectiveStatus.Moving
+                && objective.Location?.Category is WaypointCategory.LooseLoot or WaypointCategory.ContainerLoot
+                && Mathf.Abs(moveVector.y) > 0.35f)
+                preciseArrival = true;
             var stopRadiusSqr = preciseArrival ? CornerWalkEpsSqr : TargetEpsSqr;
             if ((movement.Path[movement.CurrentCorner] - agent.Player.Position).sqrMagnitude <= stopRadiusSqr)
             {
                 if ((movement.Target - movement.Path[movement.CurrentCorner]).sqrMagnitude > TargetEpsSqr)
                 {
-                    MoveRetry(agent, movement.Target);
+                    RetryShortPath(agent, movement.Path[movement.CurrentCorner]);
                     return;
                 }
 
@@ -937,7 +986,7 @@ public partial class MovementSystem
 
         // Decide after advancing corners and computing steering, so the old corner does not
         // request sprint while the body needs to turn toward the next segment.
-        var wantsSprint = WantsTravelSprint(agent, movement.Sprint);
+        var wantsSprint = !agent.PatrolCare.OwnsTreatment && WantsTravelSprint(agent, movement.Sprint);
         var canSprint = wantsSprint && CanSprint(agent);
         moveVector = SquadTravel.Steer(agent, moveVector, doorsNearby, canSprint);
         var moveDir = CalcMoveDirection(moveVector, player.Rotation);
@@ -959,7 +1008,7 @@ public partial class MovementSystem
         }
 
         if (movement.SprintControl.Stutter.Triggered)
-            Log.Always($"SPRINT RECOVERY: {agent} action=walk bursts={SprintStutterGuard.BurstLimit} "
+            Log.Debug($"SPRINT RECOVERY: {agent} action=walk bursts={SprintStutterGuard.BurstLimit} "
                 + $"windowSeconds={SprintStutterGuard.WindowSeconds:F1} "
                 + $"lastSprintSeconds={movement.SprintControl.Stutter.LastSprintSeconds:F3} "
                 + $"walkSeconds={SprintStutterGuard.WalkSeconds:F1} "
@@ -968,7 +1017,7 @@ public partial class MovementSystem
                 + $"grounded={player.MovementContext.IsGrounded} headingDot={headingDot:F2} "
                 + $"distanceSqr={distanceSqr:F1} objective={agent.Objective.Location}");
         if (movement.SprintControl.ReportLoop)
-            Log.Always($"SPRINT LOOP: {agent} reason={movement.SprintControl.Reason} requested={wantsSprint} "
+            Log.Debug($"SPRINT LOOP: {agent} reason={movement.SprintControl.Reason} requested={wantsSprint} "
                 + $"physical={player.Physical.Sprinting} headingDot={headingDot:F2} distanceSqr={distanceSqr:F1} "
                 + $"indoors={bot.AIData.EnvironmentId != 0} look={agent.Look.Target != null} "
                 + $"nativeAllowed={player.Physical.CanSprint} grounded={player.MovementContext?.IsGrounded == true} "
@@ -1669,6 +1718,8 @@ public partial class MovementSystem
     internal static void StopSniperPostShift(Agent agent) => ResetPath(agent);
     internal static void StopExfilApproach(Agent agent) => ResetPath(agent);
 
+    internal static void StopForPatrolSurgery(Agent agent) => ResetPath(agent);
+
     internal static void StopAtCorpse(Agent agent)
     {
         agent.Movement.Target = agent.Position;
@@ -1687,16 +1738,18 @@ public partial class MovementSystem
         if (invalidatePending) agent.Movement.PathRevision++;
         // Explicitly DON'T reset the target — it hasn't changed. Only the path is supposed to be deleted.
         agent.Movement.Path = null;
+        agent.Movement.HeldCorners = 0;
         agent.Movement.Status = status;
         agent.Movement.CurrentCorner = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AssignPath(Movement movement, NavJob job)
+    private static void AssignPath(Movement movement, NavJob job, Agent agent)
     {
         movement.SprintControl.Stutter.Reset();
         movement.Target = job.Target;
-        movement.Path = job.Path;
+        // Narrow open doorways: route through the middle of the clear gap on held corners (DoorwayCentring).
+        movement.Path = DoorwayCentring.Apply(job.Path, agent?.ToString(), out movement.HeldCorners);
         movement.Status = MovementStatus.Moving;
         movement.CurrentCorner = 0;
         movement.Travel = job.Travel?.Result == null ? null : new TravelMotion
@@ -1807,20 +1860,31 @@ public partial class MovementSystem
         }
         stuck.IdleRescueLastObservedAt = Time.time;
         var objective = agent.Objective;
-        if (objective?.Status is ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting)
+        // A failed dispatch only warrants a connectivity check. A missing objective
+        // must never by itself trigger a relocation or reuse a previous escape plan.
+        bool missing = objective?.Location == null;
+        // SPT 5.0 [2026-12-17, Sandbox overnight raid]: a bot boxed in at its own avoided place (AVOID PINNED) has every
+        // new objective refused and cleared at once, so it mostly shows no objective while its squad's dispatches still
+        // succeed. The gates below then wiped the armed intent every cycle and the rescue never ran (a PMC stood 4+ min
+        // at a Ground Zero stair top). A recent pin at this same spot keeps the intent alive.
+        bool pinned = stuck.AvoidPinnedAt >= 0f && Time.time - stuck.AvoidPinnedAt < 20f
+            && stuck.IdleRescueSince >= 0f && (agent.Position - stuck.IdleRescueAnchor).sqrMagnitude <= IdleRescueNoMoveRadiusSqr;
+        if (objective?.Status is ObjectiveStatus.Finished or ObjectiveStatus.Looting or ObjectiveStatus.Extracting
+            || missing && !pinned && !(agent.Squad?.ConsecutiveDispatchFailures >= 3))
         {
             stuck.IdleRescueSince = -1f;
             stuck.IdleRescueIntent = false;
             stuck.LocalEscape.Reset();
             return;
         }
-        if (objective?.Status == ObjectiveStatus.Moving && objective.Location != null)
+        if (missing && !pinned && stuck.IdleRescueIntent)
         {
-            stuck.IdleRescueIntent = true;
+            stuck.IdleRescueIntent = false;
+            stuck.IdleRescueSince = -1f;
+            stuck.LocalEscape.Reset();
         }
-        // A squad that cannot obtain any usable objective still needs a way off its stranded chunk.
-        if (agent.Squad?.ConsecutiveDispatchFailures > 0) stuck.IdleRescueIntent = true;
-        if (!stuck.IdleRescueIntent) return;
+        if (!missing && objective.Status == ObjectiveStatus.Moving) stuck.IdleRescueIntent = true;
+        if (!missing && !stuck.IdleRescueIntent && !pinned) return;
         var pos = agent.Position;
         if (stuck.IdleRescueSince < 0f || (pos - stuck.IdleRescueAnchor).sqrMagnitude > IdleRescueNoMoveRadiusSqr)
         {
@@ -1832,8 +1896,7 @@ public partial class MovementSystem
         var threshold = agent.Movement.Failures.RepeatedFailures(pos) ? 8f : IdleRescueThresholdSeconds;
         if (Time.time - stuck.IdleRescueSince < threshold || !stuck.Recovery.ProbeDue(pos)) return;
 
-        var goal = objective?.Location;
-        Vector3? target = goal == null ? null : WoodsBunkerAccess.Destination(goal);
+        Vector3? target = missing ? null : KeyedExfilAccess.Destination(objective.Location);
         // SPT 5.0 [2026-12-09, Interchange raid 36]: a squad that has simply run out of objectives also sets the intent
         // (dispatch failures), and was hopped 2 m five times for nothing. A body whose spot already reaches a waypoint
         // 40-150 m away is not stranded: a hop cannot help it. Wait for the next probe instead.
@@ -1854,15 +1917,7 @@ public partial class MovementSystem
         }
         // All nearby same-floor and supported adjacent-floor candidates were checked before the
         // older, wider same-floor search is allowed to run. No target is abandoned by either path.
-        if (target.HasValue)
-        {
-            if (!RescueTeleportToConnectedPoint(agent, target.Value)) RescueTeleportNearSquadmate(agent);
-        }
-        else
-        {
-            stuck.Recovery.BeginProbe(pos);
-            stuck.Recovery.ProbeFailed();
-        }
+        if (target.HasValue && !RescueTeleportToConnectedPoint(agent, target.Value)) RescueTeleportNearSquadmate(agent);
         stuck.IdleRescueSince = Time.time;
         stuck.IdleRescueAnchor = agent.Position;
     }
@@ -1948,7 +2003,7 @@ public partial class MovementSystem
         objective.ArrivalPath = null;
         var movement = agent.Movement;
         var destination = objective.Location.Category == WaypointCategory.Exfil
-            ? WoodsBunkerAccess.Destination(objective.Location)
+            ? KeyedExfilAccess.Destination(objective.Location)
             : objective.Location.Position;
         MoveToByPath(agent, destination, movement.Pose, movement.Speed,
             movement.Prone, movement.Sprint, movement.Urgency);
@@ -2281,7 +2336,7 @@ public partial class MovementSystem
     private bool ContinueSpawnEscape(Agent agent)
     {
         var goal = agent.Objective?.Location;
-        Vector3? target = goal == null ? null : WoodsBunkerAccess.Destination(goal);
+        Vector3? target = goal == null ? null : KeyedExfilAccess.Destination(goal);
         var nearby = TryNearbyEscape(agent, target, out var localDest);
         if (nearby == EscapeResult.Exhausted) return false;
         var stuck = agent.Stuck;
@@ -2608,7 +2663,7 @@ public partial class MovementSystem
                 case HardStuckStatus.Teleport when stuck.Timer >= FailedDelay:
                     Log.Debug($"{agent} is hard stuck, giving up.");
                     stuck.Status = HardStuckStatus.Failed;
-                    ResetPath(agent, MovementStatus.Failed);
+                    FailStalledRoute(agent);
                     break;
                 case HardStuckStatus.Failed:
                 default:
@@ -2636,7 +2691,7 @@ public partial class MovementSystem
             if (!TeleportSafe(agent, humanPlayers) || !agent.Stuck.Recovery.ProbeDue(agent.Position)) return;
 
             var objLoc = agent.Objective?.Location;
-            Vector3? target = objLoc == null ? null : WoodsBunkerAccess.Destination(objLoc);
+            Vector3? target = objLoc == null ? null : KeyedExfilAccess.Destination(objLoc);
             var nearby = movementSystem.TryNearbyEscape(agent, target, out var localDest);
             if (nearby == EscapeResult.Pending) return;
             if (nearby == EscapeResult.Found) { movementSystem.LogStuckProbe(agent, "hard-stuck"); movementSystem.CompleteNearbyEscape(agent, localDest); return; }

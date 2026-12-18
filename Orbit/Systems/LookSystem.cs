@@ -16,6 +16,7 @@ public class LookSystem
 {
     private const float MoveLookAheadDistSqr = 1.5f;
     private const float MoveTargetProxmityDistSqr = 1f;
+    private const float MinWalkSpeedSqr = .3f * .3f;
 
     public static void Update(List<Agent> liveAgents)
     {
@@ -30,6 +31,13 @@ public class LookSystem
                 continue;
             }
 
+            // Post-combat hold: keep the facing SAIN left, so a quick SAIN -> ORBIT -> SAIN hand-back shows nothing.
+            if (Time.time < agent.PostCombatHoldUntil)
+            {
+                agent.Movement.SquadTravel.Suspend();
+                continue;
+            }
+
             // Dormant body: Steering lives on the disabled GameObject, and a sleeper has no gaze to fake.
             if (agent.IsDormant)
                 continue;
@@ -41,6 +49,14 @@ public class LookSystem
                 continue;
 
             if (!movement.HasPath || (movement.Path[^1] - agent.Position).sqrMagnitude <= MoveTargetProxmityDistSqr)
+                continue;
+
+            // Face along the path only while walking. A bot standing on a path it isn't following (looting, healing,
+            // waiting for its squad) whipped round at 540 deg/s to face the next corner, then back to its loot
+            // (2026-12-16, Customs Dorms filing cabinets). Standing, it keeps the facing its action gave it.
+            var velocity = agent.Player?.Velocity ?? Vector3.zero;
+            velocity.y = 0f;
+            if (velocity.sqrMagnitude < MinWalkSpeedSqr)
                 continue;
 
             var fwdPoint = PathHelper.CalcForwardPoint(movement.Path, agent.Position, movement.CurrentCorner, MoveLookAheadDistSqr);

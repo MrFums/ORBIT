@@ -15,7 +15,7 @@ public sealed class MultiStepSettings
     public float CustomsExtractionMultiplier { get; set; } = .5f;
     public float CustomsNearbyExitDistance { get; set; } = 50f;
     // Chance per Labs raid that a squad is offered the lights switch (blackout: main lights off, emergency lights on).
-    public float LabsBlackoutChance { get; set; } = .15f;
+    public float LabsBlackoutChance { get; set; } = .2f;
     public MultiStepStyle Timmy { get; set; } = new(.15f, .25f, .8f);
     public MultiStepStyle Cautious { get; set; } = new(.40f, .5f, 1f);
     public MultiStepStyle Average { get; set; } = new(.35f, .5f, .65f);

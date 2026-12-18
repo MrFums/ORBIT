@@ -17,10 +17,17 @@ namespace Orbit.Entities;
 /// </summary>
 public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskScores)
 {
+    internal readonly Orbit.Brain.PatrolMedicalCare PatrolCare = new();
     public bool IsActive;
+    /// <summary>
+    /// Time until which ORBIT holds the bot still after SAIN's combat layer handed it back: no task, no path, no
+    /// turning. SAIN often lets go for a moment and takes the bot back; the hold makes that invisible.
+    /// </summary>
+    public float PostCombatHoldUntil;
     internal BaseBrain ManagedBrain;
     public bool IsLeader;
     public Squad Squad;
+    internal readonly Orbit.Navigation.EscortProgress EscortProgress = new();
 
     /// <summary>
     /// AI-limiter dormancy: the bot's GameObject is disabled (no BSG/SAIN cost) while ORBIT keeps thinking
@@ -157,7 +164,7 @@ public class Agent(int id, BotOwner bot, float[] taskScores) : Entity(id, taskSc
     /// emergency (wounded with no usable meds left) and the per-member loot threshold (gated by a one-time roll).
     /// </summary>
     public bool SoloExtractRequested;
-    internal bool? SoloWoodsBunkerChoice;
+    internal bool? SoloKeyedExfilChoice;
     public string SoloExtractReason;
     public Orbit.Navigation.Waypoint SoloExtractTarget;
     public bool SoloLootThresholdRolled;

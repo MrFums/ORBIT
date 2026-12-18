@@ -97,6 +97,9 @@ public class Movement
     /// checks against valid positions all read as way out of range.</summary>
     public Vector3 Target = Infinity;
     public Vector3[] Path;
+    /// <summary>One bit per path corner the follower must reach before turning to the next one (doorway centring).</summary>
+    public ulong HeldCorners;
+    public bool IsHeldCorner(int corner) => corner is >= 0 and < 64 && (HeldCorners & (1UL << corner)) != 0;
     public MovementStatus Status = MovementStatus.Stopped;
 
     public int CurrentCorner;
@@ -245,6 +248,8 @@ public class Stuck
     public float IdleRescueLastObservedAt = -1f;
     public bool IdleRescueIntent;
     public bool IdleRescueNotStranded;
+    // SPT 5.0 [2026-12-17]: last time the bot was boxed in at its own avoided place (AVOID PINNED); -1 = never
+    public float AvoidPinnedAt = -1f;
     internal readonly Orbit.Systems.LocalEscapeSearch LocalEscape = new();
 
     // Spawn-island rescue: keys off being parked near spawn while unable to path to any other agent, since such a

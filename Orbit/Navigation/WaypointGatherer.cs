@@ -283,8 +283,7 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         // in a cell. Exfil radius also stays — EFT's own extract zone gates the actual transition.
         var radius = category switch
         {
-            WaypointCategory.ContainerLoot => 1f,
-            WaypointCategory.LooseLoot => 1f,
+            WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot => LootProximity.ArrivalRadius,
             WaypointCategory.Corpse => 1f,
             WaypointCategory.Quest => 1f,
             WaypointCategory.Synthetic => Mathf.Clamp(cellSize / 2f, 10f, 15f),
@@ -336,6 +335,42 @@ public class WaypointGatherer(float cellSize, BotsController botsController)
         else
         {
             Log.Debug($"Skipping Waypoint({category}, {name}, {position}), too far from navmesh");
+            // Loot with no NavMesh under it yet: a room behind a locked door gets its floor only when the door opens
+            // (Pathing Fixes' room floors, carved or linked doorways). Keep it for RetryOffMesh instead of dropping it.
+            if (category is WaypointCategory.ContainerLoot or WaypointCategory.LooseLoot && target != null)
+                _offMesh.Add((category, name, target));
+        }
+    }
+
+    // Loot that failed the NavMesh check, rechecked a slice at a time (2026-12-16: Dorms 314's items were never indexed,
+    // since the room has no floor until its door unlocks, so a marked rush found the room empty).
+    private readonly List<(WaypointCategory Category, string Name, MonoBehaviour Target)> _offMesh = new();
+    private int _offMeshCursor;
+
+    internal int OffMeshCount => _offMesh.Count;
+
+    internal void RetryOffMesh(int budget, List<Waypoint> found)
+    {
+        for (; budget > 0 && _offMesh.Count > 0; budget--)
+        {
+            if (_offMeshCursor >= _offMesh.Count) _offMeshCursor = 0;
+            var (category, name, target) = _offMesh[_offMeshCursor];
+            // Gone (picked up, destroyed) or emptied: drop it.
+            if (target == null || target.transform == null
+                || target is LootItem item && item.Item == null
+                || target is LootableContainer box && box.ItemOwner == null)
+            {
+                _offMesh.RemoveAt(_offMeshCursor);
+                continue;
+            }
+            var position = target.transform.position;
+            if (NavMesh.SamplePosition(position, out var navTarget, 2f, NavMesh.AllAreas))
+            {
+                found.Add(CreateBuiltinWaypoint(category, name, navTarget.position, target));
+                _offMesh.RemoveAt(_offMeshCursor);
+                continue;
+            }
+            _offMeshCursor++;
         }
     }
 

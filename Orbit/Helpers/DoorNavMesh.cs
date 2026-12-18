@@ -24,15 +24,21 @@ public static class DoorNavMesh
     private static readonly Dictionary<int, NavMeshDoorLink> _linksByDoorInstanceId = new();
     private static readonly Dictionary<string, NavMeshDoorLink> _linksByDoorId = new();
     private static readonly HashSet<int> _carverOpenedDoorIds = new();
+    private static readonly HashSet<int> _linkIds = new();
+    /// <summary>Every registered link, once each (DoorwayCentring scans these).</summary>
+    internal static readonly List<NavMeshDoorLink> AllLinks = new();
     public static void Clear()
     {
         _linksByDoorInstanceId.Clear();_linksByDoorId.Clear();_carverOpenedDoorIds.Clear();
+        _linkIds.Clear();AllLinks.Clear();
+        Orbit.Systems.DoorwayCentring.Clear();
     }
 
     /// <summary>Registers a link at boot from BotDoorsController._navMeshDoorLinks.</summary>
     public static void RegisterLink(NavMeshDoorLink link)
     {
         if (link == null) return;
+        if (_linkIds.Add(link.GetInstanceID())) AllLinks.Add(link);
         if (link.Door != null)
             _linksByDoorInstanceId[link.Door.GetInstanceID()] = link;
 

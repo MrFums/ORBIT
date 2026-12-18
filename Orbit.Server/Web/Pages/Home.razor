@@ -23,7 +23,7 @@
         <MudChip T="string" Color="Color.Primary" Size="Size.Small" Variant="Variant.Outlined" Class="mt-2">@("v" + Version)</MudChip>
         <MudText Typo="Typo.h6" Class="mt-3">More to do. More ways to play.</MudText>
         <MudText Typo="Typo.body1" Class="mt-2" Style="opacity:.7">
-            Squads pursue objectives, loot, regroup and extract. SAIN handles their combat.
+            Squads pursue objectives, loot, regroup and extract. SAIN handles their combat when it is installed; without it, the game's own AI does.
         </MudText>
         <div class="d-flex flex-wrap justify-center mt-5" style="gap:12px">
             <MudButton Href="/orbit/presets" Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.FolderOpen">Choose a preset</MudButton>
@@ -72,7 +72,7 @@
 
     <SettingsCard Title="Before your next raid">
         <MudList T="string" Dense="true">
-            <MudListItem Icon="@Icons.Material.Filled.Check">Keep SAIN extraction OFF so ORBIT can manage exits.</MudListItem>
+            <MudListItem Icon="@Icons.Material.Filled.Check">With SAIN: keep SAIN extraction OFF so ORBIT can manage exits.</MudListItem>
             <MudListItem Icon="@Icons.Material.Filled.Psychology">
                 <MudLink Href="https://github.com/Chazut/SAIN-Personality-Mixer" Target="_blank">SAIN Personality Mixer</MudLink>
                 is highly recommended for more varied PMC personalities. It is optional.

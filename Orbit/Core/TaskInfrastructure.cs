@@ -140,7 +140,7 @@ public class ActionManager(AgentData dataset, Task<Agent>[] tasks) : BaseTaskMan
             var agent = agents[i];
             var assignment = agent.TaskAssignment;
 
-            if (!agent.IsActive)
+            if (!agent.IsActive || UnityEngine.Time.time < agent.PostCombatHoldUntil)
             {
                 if (assignment.Task != null)
                 {

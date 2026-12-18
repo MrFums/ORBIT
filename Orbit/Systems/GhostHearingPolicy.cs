@@ -11,7 +11,7 @@ namespace Orbit.Systems;
 internal enum GhostHearingCategory
 {
     None, Pmc, PlayerScav, Scav, Goons, Bosses, Cultists, Raiders, Bloodhounds,
-    OtherVanilla, UntarHunters, RuafHunters, RoguesVsRaiders, ArmyOfTwo, Isb, BlackDivision, Rogues,
+    OtherVanilla, UntarHunters, RuafHunters, RoguesVsRaiders, ArmyOfTwo, Isb, BlackDivision, Rogues, Ruaf,
 }
 
 internal static class GhostHearingPolicy
@@ -105,6 +105,8 @@ internal static class GhostHearingPolicy
         if (role == WildSpawnType.exUsec) return GhostHearingCategory.Rogues;
         if (role == WildSpawnType.pmcBot) return GhostHearingCategory.Raiders;
         if (role.IsBloodhound()) return GhostHearingCategory.Bloodhounds;
+        if (role.IsBlackDivision()) return GhostHearingCategory.BlackDivision;
+        if (role.IsRuaf()) return GhostHearingCategory.Ruaf;
         if (BotTypeUtils.IsBoss(role) || (int)role < 200 && name.StartsWith("follower", StringComparison.Ordinal))
             return GhostHearingCategory.Bosses;
         return (int)role >= 0 && (int)role < 200 ? GhostHearingCategory.OtherVanilla : GhostHearingCategory.None;

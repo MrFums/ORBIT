@@ -18,7 +18,7 @@ public static class UpdateNotes
         new("1.0.0", "Unreleased", "SPT 5.0",
         [
             new("SPT 5.0", [
-                "ORBIT for 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1; those notes are below, marked legacy.",
+                "ORBIT for 5.0 starts again at 1.0.0. It carries on from Chazut's ORBIT 3.5.0 for SPT 4.1 and includes his 3.6.0 changes (patrol first aid and field surgery, the optional awake-bot limit in Ghost Mode, keyed PMC extractions, the parked BTR fix, stair and landing fixes). Where both fixed the same thing, the SPT 5.0 fix is kept. The 4.1 notes are below, marked legacy.",
                 "Ported to SPT 5.0 (game 1.3.5) by Fums. Needs Pathing Fixes. Settings, presets and zones carry over.",
                 "SAIN is optional on SPT 5.0. Without it, bots fight with the game's own AI and every PMC squad uses the Average personality.",
             ]),
@@ -43,12 +43,24 @@ public static class UpdateNotes
                 "Fixed a bot stuck behind something it can't walk through (a tarp, a fence) never being rescued when every way out passed that spot.",
                 "Fixed exits ORBIT lost at raid start (Lighthouse Path to Shoreline and the grotto scav exit, Interchange Emercom, Railway, Scav Camp and the car exit), which left some squads with nowhere to extract.",
                 "Fixed scav squads standing still for the rest of the raid after their target turned out to be unreachable.",
+                "Fixed bots never reaching places at the end of long, winding routes (Reserve's D-2 bunker level), which the game's path search gave up on half way.",
+                "Fixed bots catching the frame of narrow open doors (Customs gas station). They walk through the middle of the gap now.",
+                "Fixed bots standing at the top of some stairs (Ground Zero) because a hidden map border made the step look like a drop.",
+                "Fixed a bot pinned in place for minutes never getting the stuck-bot rescue.",
+                "Fixed bots that closed a container while still using it freezing in place.",
+                "Fixed bots spinning on the spot while looting bags at their feet.",
+                "Bots that SAIN hands back for a moment hold still for a few seconds instead of turning to a new task and straight back.",
             ]),
             new("Looting", [
                 "Fixed bots valuing ammo boxes, ammo stacks and modded guns as the bare item, so they left full ammo boxes behind as junk.",
                 "Fixed bots judging armour and helmets without their plates (the class has been on the plates since game 0.14), so armour swaps were close to random.",
                 "Fixed bots that woke up mid-loot finishing it with no animation, items jumping straight into their bag.",
-                "Bots on patrol reload a gun that's 70% loaded or less.",
+                                "Fixed loot in rooms whose floor Pathing Fixes adds during the raid (Dorms 314 and others) being skipped all raid. Bots loot it once the floor is there.",
+"Bots on patrol reload a gun that's 70% loaded or less.",
+            ]),
+            new("Factions", [
+                "The settings for faction mods (UNTAR, RUAF, Black Division, ISB, Combine Soldiers, Rogues vs Raiders, Rook and Tombstone) are hidden: none is out for SPT 5.0 yet. ORBIT still picks them up once one is.",
+                "Black Division and RUAF are in the base game now (1.3.5), so they get the same options as every other bot type: a Vanilla switch, area roaming, looting, Ghost sleep and Ghost hearing. ORBIT drives them by default, wherever they spawn (stock on Terminal and the Labs variant, or anywhere a spawn mod puts them). Black Division includes its squad leaders and their followers; RUAF snipers keep their posts; Wedge keeps his vanilla brain, like other bosses. ORBIT stays off on Icebreaker and Terminal.",
             ]),
             new("Zones", [
                 "Interchange zones match the current map (Bear camp and two camp areas). The zone editor lists the new 1.3.5 zones on every map and drops the ones the game removed.",

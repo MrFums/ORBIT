@@ -18,6 +18,17 @@ internal readonly struct GhostWakePose
         _rotation = player.Transform.rotation;
     }
 
+    // The steering's own facing is stale after a ghost spell: the first turn after waking went the long way round
+    // (a 353 deg spin in 0.6 s to a heading 7 deg off, 2026-12-16 Reserve). Point it at the facing the body
+    // shows now, at once, so the next turn starts from there at its normal speed.
+    internal void SyncSteering(BotOwner bot)
+    {
+        var forward = _player.Transform.rotation * Vector3.forward;
+        forward.y = 0f;
+        if (bot?.Steering == null || forward.sqrMagnitude < .01f) return;
+        bot.Steering.LookToDirection(forward.normalized, 100000f);
+    }
+
     internal void RestoreIfMoved(string stage)
     {
         var current = _player.Position;

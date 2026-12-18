@@ -30,17 +30,17 @@ public partial class MovementSystem
         var recovery = agent.Stuck.Recovery;
         // Test the probe point itself, not a nearby mesh point: only a mesh that covers a spot physics
         // finds no floor under is an over-promise a detour can route around.
-        if (OrbitMovementRecovery.OnMeshAt(point)) recovery.Avoid.Add(point);
+        if (OrbitMovementRecovery.OnMeshAt(point)) recovery.Avoid.AddHint(point);
         if (recovery.ShouldReportLedge())
             Log.Warning($"{agent} LEDGE GATE: no step reason={reason} probe={point} position={agent.Position} "
-                + $"corner={movement.Path[movement.CurrentCorner]} retry={movement.Retry}");
+                + $"corner={movement.Path[movement.CurrentCorner]} retry={movement.Retry} {BotGroundPlacement.LastLedgeDetail}");
         StopAwakeInput(agent, "ledge");
         var target = movement.Target;
         if (recovery.LedgeRepeated(point))
         {
             // The same route led to the same ledge twice; ask the objective for a new destination instead.
             movement.Target = target;
-            ResetPath(agent, MovementStatus.Failed);
+            FailStalledRoute(agent);
             return;
         }
         MoveRetry(agent, target);
@@ -99,6 +99,7 @@ public partial class MovementSystem
                 }
                 stuck.IdleRescueLastObservedAt = Time.time;
                 stuck.IdleRescueIntent = true;
+                stuck.AvoidPinnedAt = Time.time;
                 Log.Info($"{agent} AVOID PINNED: no detour round its own avoided place {point} from {agent.Position}; idle rescue armed");
             }
         }

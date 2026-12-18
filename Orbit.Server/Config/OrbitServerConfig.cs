@@ -64,11 +64,15 @@ public class GhostModeConfig
     public bool DormantCultists { get; set; } = true;
     public bool DormantRaiders { get; set; } = true;
     public bool DormantBloodhounds { get; set; } = true;
+    public bool DormantBlackDivision { get; set; } = true;
+    public bool DormantRuaf { get; set; } = true;
     public bool DormantOthers { get; set; } = true;
     // ON (default): no population floor at all, far from every human the whole map may sleep.
     // OFF: MinAwakeBots standard-policy bots stay awake as a permanent "real world" backdrop.
     public bool FullSleep { get; set; } = true;
     public int MinAwakeBots { get; set; } = 6;
+    // Zero disables the shared awake budget, independently of FullSleep.
+    public int MaxAwakeBots { get; set; } = 0;
     public float SleepDistance { get; set; } = 250f;
     public float WakeDistance { get; set; } = 200f;
     public float HostileWakeDistance { get; set; } = 75f;
@@ -105,6 +109,7 @@ public class GhostModeConfig
     public int GhostHearingRaidersPct { get; set; } = 50;
     public int GhostHearingRoguesPct { get; set; } = 50;
     public int GhostHearingBloodhoundsPct { get; set; } = 50;
+    public int GhostHearingRuafPct { get; set; } = 50;
     public int GhostHearingUntarRuafHuntersPct { get; set; } = 50;
     public int GhostHearingRoguesVsRaidersPct { get; set; } = 50;
     public int GhostHearingArmyOfTwoPct { get; set; } = 75;
@@ -138,6 +143,9 @@ public class FactionsConfig
     public bool VanillaRaiders { get; set; } = true;
     public bool VanillaRogues { get; set; } = true;
     public bool VanillaBloodhounds { get; set; }
+    // SPT 5.0: the game's own Black Division (blackDivision, pmcBotBlackDiv) and RUAF (vsRF, vsRFFight).
+    public bool VanillaBlackDivision { get; set; }
+    public bool VanillaRuaf { get; set; }
 
     // Percentage of each faction's squads that roll permission to leave their spawn area and use
     // the map-wide waypoint fallback (rolled once per squad per raid). 0 = whole faction stays
@@ -145,6 +153,8 @@ public class FactionsConfig
     public int ScavAreaRoamingPct { get; set; } = 20;
     public int GoonAreaRoamingPct { get; set; } = 100;
     public int BloodhoundAreaRoamingPct { get; set; } = 100;
+    public int BlackDivisionAreaRoamingPct { get; set; } = 100;
+    public int RuafAreaRoamingPct { get; set; } = 100;
 }
 
 /// <summary>General behaviour toggles (F12 "01. Essentials" gameplay entries).</summary>
@@ -161,6 +171,8 @@ public class LootConfig
     public bool LootScav { get; set; } = true;
     public bool LootPlayerScav { get; set; } = true;
     public bool LootGoons { get; set; }
+    public bool LootBlackDivision { get; set; }
+    public bool LootRuaf { get; set; }
 
     public float DetectDistance { get; set; } = 80f;
     public bool CorpseRequiresSightOrSquadKill { get; set; } = true;

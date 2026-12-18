@@ -51,6 +51,8 @@ public class Plugin : BasePlugin
     internal static bool CometLoaded { get; private set; }
     /// <summary>SAIN-OPTIONAL. False: no SAIN, so awake bots fight with the game's own AI and every PMC squad is Average.</summary>
     internal static bool SainLoaded { get; private set; }
+    /// <summary>Upstream merge 2026-12-17: who takes over awake patrols (COMET, or a SAIN that offers GetPatrolHandoffCapabilities; 5.0 SAIN doesn't yet).</summary>
+    internal static PatrolHandoff TacticalHandoff { get; private set; } = new(false, null);
     public static ManualLogSource LogSource;
 
     // ╔══════════════════════════════════════════════════════════════╗
@@ -111,6 +113,8 @@ public class Plugin : BasePlugin
         // on ORBIT, so an upgrade cannot initialize two transports.
         CometLoaded = Chainloader.PluginInfos.ContainsKey("com.chazut.comet");
         SainLoaded = Chainloader.PluginInfos.ContainsKey(SainGuid); // SAIN-OPTIONAL
+        Chainloader.PluginInfos.TryGetValue(SainGuid, out var sain);
+        TacticalHandoff = PatrolHandoff.Bind(CometLoaded, sain?.Instance?.GetType().Assembly.GetType("SAIN.Interop.SAINExternal"));
         _embeddedFika.Start(Chainloader.PluginInfos.ContainsKey("com.fika.core"),
             Chainloader.PluginInfos.ContainsKey("com.chazut.orbit.fika"),
             () => EmbeddedFika.Load(typeof(Plugin).Assembly, "ORBIT.Fika.Integration.dll", "Orbit.Fika.OrbitFikaPlugin"),
@@ -213,6 +217,7 @@ public class Plugin : BasePlugin
         EnableSafe(new DormantAvoidDangerBypassPatch());
         // SPT 5.0: BoarAvoidDangerLayer inherits ShallUseNow on 1.3.5, so DormantAvoidDangerBypassPatch covers it
         // (HarmonyX refuses the inherited target). DormantBoarAvoidDangerBypassPatch is kept for reference only.
+        EnableSafe(new ParkedBtrPatch());
 
         // Inventory subsystem patches
         EnableSafe(new AirdropLandedPatch());
@@ -231,7 +236,7 @@ public class Plugin : BasePlugin
         EnableSafe(new AssaultEnemyFarBypassPatch());  // takes over scavs at long range
         EnableSafe(new ExfilLayerBypassPatch());       // high-priority layer (79) that strands bots near exfils
         EnableSafe(new LootPatrolBypassPatch());       // renamed on 1.3.5, so the RemoveLayer("LootPatrol") below misses it
-        if (CometLoaded)
+        if (TacticalHandoff.Installed)
         {
             try { ManagedLayerSelectionPatch.Enable(); }
             catch (Exception ex) { LogSource.LogError($"Patch ManagedLayerSelectionPatch failed to enable: {ex.Message} — ORBIT will continue without it"); }
@@ -264,6 +269,9 @@ public class Plugin : BasePlugin
         OrbitBrainLayer.SetVanillaRaiderExclusion(ServerConfig.Factions.VanillaRaiders);
         OrbitBrainLayer.SetVanillaRogueExclusion(ServerConfig.Factions.VanillaRogues);
         OrbitBrainLayer.SetVanillaBloodhoundExclusion(ServerConfig.Factions.VanillaBloodhounds);
+        OrbitBrainLayer.SetVanillaBlackDivisionExclusion(ServerConfig.Factions.VanillaBlackDivision);
+        OrbitBrainLayer.SetVanillaRuafExclusion(ServerConfig.Factions.VanillaRuaf);
+        LogSource.LogInfo($"FACTION CONTROL: black division={(ServerConfig.Factions.VanillaBlackDivision ? "native" : "ORBIT")} ruaf={(ServerConfig.Factions.VanillaRuaf ? "native" : "ORBIT")}");
         if (ServerConfig.Factions.VanillaScavs) LogSource.LogInfo("Disable ORBIT on scavs ON — bot scavs running on BSG's vanilla brain (PlayerScavs unaffected).");
         if (ServerConfig.Factions.VanillaGoons) LogSource.LogInfo("Disable ORBIT on goons ON — Goons (Knight / Big Pipe / Bird Eye) running on BSG's vanilla brain.");
         if (ServerConfig.Factions.VanillaCultists) LogSource.LogInfo("Disable ORBIT on cultists ON — Cultists (Priest / Warriors / cursed scavs) running on BSG's vanilla brain.");
@@ -282,6 +290,18 @@ public class Plugin : BasePlugin
             nameof(BsgBrain.SectantPriest),
             nameof(BsgBrain.SectantWarrior)
         };
+        // SPT 5.0: the game's own Black Division and RUAF have brains of their own (names from the game's ShortName(),
+        // proven 2026-12-06). With their Vanilla switch ON ORBIT doesn't join those brains at all; vsRFSniper's sniper
+        // brain (VSRFSnipe) is never joined, like scav snipers.
+        if (!ServerConfig.Factions.VanillaBlackDivision)
+        {
+            brains.Add("BlackDiv");
+            brains.Add("PmcBotBlackDiv");
+            brains.Add("PmcBotBlackDivSeason");
+            brains.Add("BossBullyBlackDiv");
+            brains.Add("FollowerBullyBlackDiv");
+        }
+        if (!ServerConfig.Factions.VanillaRuaf) brains.Add("VSRF");
 
         // BSG's native LootPatrol layer (priority 3) steals control from OrbitBrainLayer whenever we briefly go
         // inactive post-combat, stranding bots in vanilla loot wandering. Strip it only for the brains ORBIT
@@ -292,13 +312,14 @@ public class Plugin : BasePlugin
 
         // Custom factions borrow these brains. Rogues use their own opt-out; Gluhar and his scouts
         // remain excluded by role. Keep native LootPatrol on these shared brains for excluded bots.
+        brains.Add(nameof(BsgBrain.Killa));
         brains.Add(nameof(BsgBrain.ExUsec));
         brains.Add(nameof(BsgBrain.BossGluhar));
         brains.Add(nameof(BsgBrain.FollowerGluharScout));
         // SAIN-OPTIONAL: scavs' native "go and check that sound" layer is priority 20. SAIN removes it; without SAIN it took
         // sleeping scavs, whose bodies can't move, so ORBIT goes just above it (the native fight layers start at 47).
         BrainManager.AddCustomLayer(typeof(OrbitBrainLayer), brains, SainLoaded ? 19 : 21);
-        if (CometLoaded) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
+        if (TacticalHandoff.Installed) BrainManager.AddCustomLayer(typeof(OrbitTreatmentLayer), brains, 0);
 
         if (!SainLoaded) Orbit.Log.Always( // SAIN-OPTIONAL
             "SAIN not installed: awake bots fight with the game's own AI, PMC squads use the Average personality");

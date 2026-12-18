@@ -46,8 +46,11 @@ internal static class ManagedLayerSelectionPatch
     }
 
     private static bool IsManagedBrain(object strategy)
-        => strategy is BaseBrain brain && BypassGate.IsManaged(brain._owner, brain);
+        => strategy is BaseBrain brain && BypassGate.IsManaged(brain._owner, brain)
+            && (Plugin.TacticalHandoff.For(brain._owner.ProfileId) &
+                (Orbit.Interop.HandoffCapabilities.Encounters | Orbit.Interop.HandoffCapabilities.Recovery)) != 0;
 
     private static bool ShouldUse(AICoreLayer<BotLogicDecision> layer, bool managed)
-        => (!managed || layer.GetType().Assembly != typeof(BotOwner).Assembly) && layer.ShallUseNow();
+        => (!managed || layer.GetType().Assembly != typeof(BotOwner).Assembly
+            || (!Plugin.TacticalHandoff.Standalone && (layer.TryCast<AvoidDangerLayer>() != null || layer.TryCast<BoarAvoidDangerLayer>() != null))) && layer.ShallUseNow();
 }
