@@ -792,7 +792,7 @@ breaks. None can be fixed inside ORBIT's exit code without bots leaving from far
 | Shoreline | `secretExit` | 35 m outside | same |
 | Woods | `wood_Sniper_exit` | 44 m outside | same |
 | Streets | `exit_trigger` at about (-150, 3, 500) | 47 m outside | same |
-| Lighthouse | Coastal South Road (PMC and scav) | none within 80 m | new navmesh baked for that road (a navmesh bundle, like the old Better Navmesh maps) |
+| Lighthouse | Coastal South Road (PMC and scav) | none within 80 m | new navmesh baked for that road (a navmesh fill bundle in Pathing Fixes) |
 | Lighthouse | `secretExit` | none within 80 m | same |
 | Shoreline | Lighthouse Road (`exit_var2_LIGHTHOUSE_ROAD`) | none within 80 m | same |
 
@@ -1045,3 +1045,4 @@ Chazut's 53 commits since the port's base (48781a8, 2026-12-02) up to f16bee9 (3
   `BossBullyBlackDiv`, `FollowerBullyBlackDiv`); Wedge (bossWedge, bossWedgeLab, followerWedgeLab) stays with the bosses (vanilla). New `BotType`/`LootingFaction` flags BlackDivision = 512, Ruaf = 1024.
 - Home page: SAIN wording says SAIN is optional. Updates page 1.0.0 note synced with CHANGELOG.md.
   Raid-proven 2026-12-18 00:00 (Customs 10 min, test headless, RaidTest forced spawns): ORBIT registered on all 3 blackDivision, 3 pmcBotBlackDiv and 3 vsRF (`excluded=False`). Black Division ran ORBIT the whole raid (1.4-1.6 km each, longest stand 49 s, SAIN took their fights); the RUAF walked ~600 m each until Black Division killed them in a ghost skirmish (hostile to each other, as they should be). vsRFFight can't spawn on SPT 5.0 (no server bot file, ISSUES-LOG 51).
+  Squad leaders raid-proven 2026-12-18 00:49 (Customs 6 min, test headless, forced spawns, after the SAIN grouping change): bossBullyBlackDiv (brain BossBullyBlackDiv) and 2 followerBullyBlackDiv registered `excluded=False` and ran ORBIT the whole raid (OrbitBrainLayer 345/347 samples each, 0.9-1.0 km walked, longest stand 12 s); 0 hard-stuck bots of 18.
